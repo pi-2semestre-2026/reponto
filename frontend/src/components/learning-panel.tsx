@@ -3,22 +3,7 @@
 import { chartTooltipProps } from "@/lib/chart-tooltip";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import {
-  Brain,
-  CalendarDays,
-  FileUp,
-  Loader2,
-  MessageSquareText,
-  PackageCheck,
-  Package,
-  Pencil,
-  RefreshCw,
-  ShoppingCart,
-  Sparkles,
-  Store,
-  Undo2,
-  type LucideIcon,
-} from "lucide-react";
+import { Brain, Loader2, MessageSquareText, RefreshCw } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -32,32 +17,11 @@ import {
 } from "recharts";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import { fmtDate, fmtDateTime, fmtNum } from "@/lib/format";
-import type { CalendarInfo, Explanation, ForecastInfo, LearningPanel as LearningPanelData, WeekProfile } from "@/lib/types";
+import { fmtDateTime, fmtNum } from "@/lib/format";
+import type { Explanation, LearningPanel as LearningPanelData, WeekProfile } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Separator } from "@/components/ui/separator";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-
-const TRIGGER_ICON: Record<string, LucideIcon> = {
-  product_created: Sparkles,
-  sale: ShoppingCart,
-  sale_cancelled: Undo2,
-  stock_adjust: Package,
-  product_updated: Pencil,
-  market_updated: Store,
-  recalc: RefreshCw,
-  import: FileUp,
-  purchase: PackageCheck,
-};
 
 export function LearningPanelDialog({
   productId,
@@ -120,11 +84,6 @@ export function LearningPanelDialog({
 
             {data.profile && <WeekProfileCard profile={data.profile} />}
 
-            {data.calendar && <CalendarCard calendar={data.calendar} />}
-
-            {data.forecast?.source === "modelo" ? (
-              <ModelForecastCard forecast={data.forecast} />
-            ) : (
             <div>
               {data.forecast?.model_ready && (
                 <p className="mb-2 rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground">
@@ -148,7 +107,6 @@ export function LearningPanelDialog({
                 <p className="rounded-xl bg-card p-3 text-center font-mono text-xs">{data.formula}</p>
               </div>
             </div>
-            )}
 
             {data.evolution.length > 1 && (
               <div>
@@ -181,63 +139,6 @@ export function LearningPanelDialog({
                     data.logs[0] ? fmtNum(JSON.parse(data.logs[0].details || "{}").seguranca ?? "0") : "—"
                   }
                 />
-              </div>
-            </div>
-
-            <Separator />
-            <div>
-              <p className="mb-2 text-sm font-bold">{t("aiPanel.history")}</p>
-              <div className="rounded-2xl border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-[130px]">{t("aiPanel.reason")}</TableHead>
-                      <TableHead>{t("aiPanel.col.prior")}</TableHead>
-                      <TableHead>{t("aiPanel.col.observed")}</TableHead>
-                      <TableHead>{t("aiPanel.col.weight")}</TableHead>
-                      <TableHead>{t("aiPanel.col.final")}</TableHead>
-                      <TableHead>{t("aiPanel.col.sales")}</TableHead>
-                      <TableHead className="w-[140px]">{t("common.stock")}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {data.logs.map((log) => {
-                      const d = JSON.parse(log.details || "{}");
-                      return (
-                        <TableRow key={log.id}>
-                          <TableCell>
-                            <span className="flex items-center gap-1.5 text-xs font-semibold">
-                              {(() => {
-                                const TriggerIcon = TRIGGER_ICON[log.trigger];
-                                return TriggerIcon ? (
-                                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-ponto-soft text-ponto-ink">
-                                    <TriggerIcon className="h-3.5 w-3.5" />
-                                  </span>
-                                ) : (
-                                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-muted">•</span>
-                                );
-                              })()}
-                              <span className="flex flex-col">
-                                <span>{d.motivo || log.trigger}</span>
-                                <span className="block text-[10px] font-normal text-muted-foreground">
-                                  {fmtDateTime(log.created_at)}
-                                </span>
-                              </span>
-                            </span>
-                          </TableCell>
-                          <TableCell className="text-xs">{fmtNum(Math.round(log.prior_rate * 100) / 100)}</TableCell>
-                          <TableCell className="text-xs">{fmtNum(Math.round(log.observed_rate * 100) / 100)}</TableCell>
-                          <TableCell className="text-xs">{Math.round(log.alpha * 100)}%</TableCell>
-                          <TableCell className="text-xs font-bold text-primary">{fmtNum(Math.round(log.final_rate * 100) / 100)}</TableCell>
-                          <TableCell className="text-xs">{log.n_sales}</TableCell>
-                          <TableCell className="text-xs text-muted-foreground">
-                            {t("dash.minShort")} {fmtNum(log.min_stock)} · {t("aiPanel.recShort")} {fmtNum(log.recommended_quantity)}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
               </div>
             </div>
           </div>
@@ -380,106 +281,6 @@ function WeekProfileCard({ profile }: { profile: WeekProfile }) {
               .replace("{p}", String(profile.service_level_pct))
           : t("profile.safetyRule")}
       </p>
-    </div>
-  );
-}
-
-function CalendarCard({ calendar }: { calendar: CalendarInfo }) {
-  const { t } = useI18n();
-  const pct = (e: number) => {
-    const v = Math.round((e - 1) * 100);
-    return v === 0 ? "0%" : `${v > 0 ? "+" : ""}${v}%`;
-  };
-  const label = (key: string, fallback: string) => {
-    const k = `cal.ev.${key}`;
-    const tr = t(k);
-    return tr === k ? fallback : tr;
-  };
-  const sourceBadge = (s: string, n: number) =>
-    s === "loja" ? (
-      <Badge variant="ai">{t("cal.src.store").replace("{n}", String(n))}</Badge>
-    ) : s === "personalizado" ? (
-      <Badge variant="ai">{t("cal.src.custom")}</Badge>
-    ) : s === "referencia" ? (
-      <Badge variant="secondary">{t("cal.src.reference")}</Badge>
-    ) : (
-      <Badge variant="outline">{t("cal.src.neutral")}</Badge>
-    );
-  const seen = new Set<string>();
-  const next = calendar.upcoming
-    .filter((u) => {
-      if (seen.has(u.event)) return false;
-      seen.add(u.event);
-      return true;
-    })
-    .slice(0, 6);
-  return (
-    <div className="rounded-2xl border bg-card p-4">
-      <div className="mb-1 flex flex-wrap items-center gap-2">
-        <CalendarDays className="h-4 w-4 text-primary" />
-        <p className="text-sm font-bold">{t("cal.title")}</p>
-      </div>
-      <p className="mb-3 text-xs text-muted-foreground">
-        {t("cal.sub")}
-        {calendar.vr_day ? ` ${t("cal.vrDay").replace("{d}", String(calendar.vr_day))}` : ` ${t("cal.noVr")}`}
-      </p>
-      {next.length === 0 ? (
-        <p className="text-xs text-muted-foreground">{t("cal.none")}</p>
-      ) : (
-        <ul className="divide-y text-sm">
-          {next.map((u) => (
-            <li key={`${u.event}-${u.date}`} className="flex flex-wrap items-center justify-between gap-2 py-2">
-              <span>
-                <span className="font-mono text-xs text-muted-foreground">{fmtDate(u.date).slice(0, 5)}</span>{" "}
-                <span className="font-medium">{label(u.event, u.label)}</span>
-              </span>
-              <span className="flex items-center gap-2">
-                <span
-                  className={`font-mono text-sm font-bold ${
-                    u.effect > 1.005 ? "text-emerald-600" : u.effect < 0.995 ? "text-rose-600" : "text-muted-foreground"
-                  }`}
-                >
-                  {pct(u.effect)}
-                </span>
-                {sourceBadge(u.source, u.n)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function ModelForecastCard({ forecast }: { forecast: ForecastInfo }) {
-  const { t } = useI18n();
-  const r = (v: number | null) => fmtNum(Math.round((v ?? 0) * 10) / 10);
-  return (
-    <div>
-      <p className="mb-2 flex items-center gap-2 text-sm font-bold">
-        {t("forecast.title")} <Badge variant="ai">{t("forecast.badge")}</Badge>
-      </p>
-      <div className="space-y-3 rounded-2xl border bg-muted/40 p-4">
-        <div className="grid grid-cols-3 gap-3 text-center">
-          <div className="rounded-xl bg-card p-3">
-            <p className="text-[11px] font-semibold uppercase text-muted-foreground">{t("forecast.week")}</p>
-            <p className="font-display text-2xl font-bold">{r(forecast.weekly)}</p>
-          </div>
-          <div className="rounded-xl bg-card p-3">
-            <p className="text-[11px] font-semibold uppercase text-muted-foreground">{t("forecast.upper")}</p>
-            <p className="font-display text-2xl font-bold text-ponto-ink">{r(forecast.upper)}</p>
-          </div>
-          <div className="rounded-xl bg-card p-3">
-            <p className="text-[11px] font-semibold uppercase text-muted-foreground">{t("forecast.weeks")}</p>
-            <p className="font-display text-2xl font-bold">{forecast.weeks}</p>
-          </div>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          {t("forecast.explain")}
-          {forecast.has_last_year ? ` ${t("forecast.lastYear")}` : ""}
-          {forecast.holiday_days ? ` ${t("forecast.holiday").replace("{n}", String(forecast.holiday_days))}` : ""}
-        </p>
-      </div>
     </div>
   );
 }
