@@ -65,6 +65,23 @@ class MarketOut(BaseModel):
     created_at: dt.datetime
 
 
+class MarketEventIn(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    month: int = Field(ge=1, le=12)
+    day: int = Field(ge=1, le=31)
+    effect: float = Field(default=1.15, ge=0.0, le=3.0)
+
+
+class MarketEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    name: str
+    month: int
+    day: int
+    effect: float
+    created_at: dt.datetime
+
+
 class ProductCreateIn(BaseModel):
     name: str = Field(min_length=2, max_length=160)
     price: Decimal = Field(ge=0, max_digits=12, decimal_places=2)

@@ -1,18 +1,4 @@
-"""LightGBM seasonal prior — the shape of demand BEFORE a product has history.
-
-Trained once at boot from the dataset aggregate (app.services.datasets):
-features month x weekday x store-size x category, target the seasonal index
-of that context. With the Favorita profile the index is per APP CATEGORY
-(Bebidas peaks differently from Limpeza); unknown categories (created by the
-user or the LLM) use the `__all__` row. With the Store Item fallback there is
-a single "geral" family. Persisted to the ml_data volume and reloaded on
-restart; retrained when MODEL_VERSION or the set of families changes.
-
-It only shapes SEASONALITY (month level and weekday shape, relative to the
-category's own mean). The absolute level of a new product comes from the
-category baselines (app.services.seed_data). Once a product has 8 complete
-weeks of sales, the weekly model (app.services.weekly_model) takes over.
-"""
+"""Prior sazonal LightGBM para produtos sem histórico: mês × dia da semana × porte × categoria. O nível absoluto vem do baseline da categoria; após 8 semanas o modelo semanal assume."""
 
 import json
 import logging

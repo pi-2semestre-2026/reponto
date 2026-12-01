@@ -17,7 +17,7 @@ levels        = same day-by-day projection with the weekday profile and the
 With >= 8 complete weeks of (virtual) sales the same validated weekly model
 as production takes over (app.services.weekly_model), with the same
 calibrated 95% margin — so the game measures the system the owner really uses.
-`use_weekly_model=False` replays the previous rule, for A/B comparisons.
+`use_weekly_model=False` uses the category-based rule, for A/B comparisons.
 """
 
 import datetime as dt
@@ -133,7 +133,6 @@ class SimRecommender:
             weekday_index = list(product_prior)
         service = fm.service_target(product["category"], cycle, product.get("price"), product.get("cost"))
 
-        # Calendário comercial: mesmo aprendizado do app (recommender.compute_blend).
         effects = {}
         if self.use_calendar and history:
             first_any = min(history)

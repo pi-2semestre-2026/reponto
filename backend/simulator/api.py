@@ -138,12 +138,11 @@ async def delete_session(sid: str, user=Depends(get_current_user)):
     return {"ok": store.delete(sid)}
 
 
-# ---------------------------------------------------------------- laboratório da banca
 
 
 class LabCreateIn(BaseModel):
     seed: int | None = None
-    days: int = Field(default=91, ge=28, le=182)
+    days: int = Field(default=91, ge=28, le=365)
 
 
 class LabShiftIn(BaseModel):

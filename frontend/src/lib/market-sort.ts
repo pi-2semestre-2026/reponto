@@ -28,7 +28,6 @@ export function sortMarketProducts(products: Product[], sort: ProductSort, local
   };
   return products.map((product, index) => ({product, index})).sort((a, b) => {
     const x = value(a.product), y = value(b.product);
-    // Missing/processing values stay last in either direction.
     if (x === null || y === null) return x === y ? a.index - b.index : x === null ? 1 : -1;
     const comparison = typeof x === "number" && typeof y === "number" ? x - y : collator.compare(String(x), String(y));
     return comparison ? comparison * (sort.direction === "asc" ? 1 : -1) : a.index - b.index;

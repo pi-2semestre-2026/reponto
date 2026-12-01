@@ -28,8 +28,6 @@ async def purchase_list(market=Depends(get_owned_market), db: AsyncSession = Dep
         await db.execute(select(Product).where(Product.market_id == market.id, Product.status == "ready"))
     ).scalars().all()
 
-    # The reorder point depends on which weekdays come next: refresh products
-    # not recalculated today so Monday-heavy items rise before Monday.
     if await refresh_stale_products(db, market, list(products)):
         await db.commit()
 

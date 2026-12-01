@@ -11,8 +11,6 @@ import { Badge } from "@/components/ui/badge";
 import { useI18n } from "@/lib/i18n";
 import { getToken } from "@/lib/token";
 
-// Exemplos ilustrativos da lista de compras (mesmas situações e cores de /markets/[id]/compras).
-// Clicar no cartão alterna entre eles.
 const STATUS_VARIANT = { esgotado: "destructive", comprar: "warning", atencao: "info" } as const;
 const SAMPLE_LISTS = [
   {

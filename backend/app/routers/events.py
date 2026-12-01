@@ -21,7 +21,6 @@ async def events(credentials=Depends(bearer_scheme)):
     user_id = decode_token(credentials.credentials) if credentials else None
     if user_id is None:
         raise HTTPException(status_code=401, detail="Não autenticado")
-    # Release the SQLAlchemy session before opening a long-lived stream.
     async with SessionLocal() as db:
         if await db.scalar(select(User.id).where(User.id == user_id)) is None:
             raise HTTPException(status_code=401, detail="Usuário não encontrado")
@@ -39,7 +38,6 @@ async def events(credentials=Depends(bearer_scheme)):
 
         try:
             await connection.add_listener(CHANNEL, changed)
-            # Initial refresh after LISTEN also catches changes during reconnect.
             yield "event: ready\ndata: {}\n\n"
             while decode_token(credentials.credentials) == user_id:
                 if connection.is_closed():
@@ -48,7 +46,6 @@ async def events(credentials=Depends(bearer_scheme)):
                     await asyncio.wait_for(pending.get(), timeout=15)
                     yield "event: change\ndata: {}\n\n"
                 except asyncio.TimeoutError:
-                    # Keep proxy connections alive; no query/poll of sales.
                     yield ": keepalive\n\n"
         finally:
             await asyncio.shield(connection.close(timeout=5))
