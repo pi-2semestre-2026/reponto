@@ -10,7 +10,6 @@ export function fmtNum(v: string | number): string {
 }
 
 export function fmtDate(iso: string): string {
-  // Calendar dates have no timezone; preserve their day instead of parsing as UTC.
   const calendar = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (calendar) return `${calendar[3]}/${calendar[2]}/${calendar[1]}`;
   return new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
@@ -45,7 +44,6 @@ export function fmtQuantity(value: string | number, unit: string, locale = "pt")
   return `${n.toLocaleString(locale === "pt" ? "pt-BR" : "en-US", {maximumFractionDigits: 3})} ${label}`;
 }
 
-// Sum only matching units, retaining the database's three decimal places.
 export function saleQuantities(items: {quantity: string; unit: string}[], locale = "pt") {
   const totals = new Map<string, number>();
   for (const item of items) totals.set(item.unit, (totals.get(item.unit) ?? 0) + Math.round(Number(item.quantity) * 1000));

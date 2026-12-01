@@ -1,29 +1,4 @@
-"""Calendário comercial brasileiro: datas que mexem na venda e quanto mexem.
-
-Três camadas, da mais geral para a mais específica:
-
-1. DATAS (este módulo, puro): salário no 5º dia útil (sábado conta, como na CLT) e os
-   2 dias seguintes; adiantamento no dia 20 (antecipado se cair em domingo/feriado) e o
-   dia seguinte; VR/VA no dia configurado no mercado e os 2 seguintes; semana do Natal
-   (18-23/12), véspera de Natal, Réveillon, Ano Novo, Carnaval (sáb-ter), Páscoa (qui-sáb),
-   Dia das Mães e dos Pais (sex-dom do 2º domingo de maio/agosto), Black Friday (4ª sexta de
-   novembro), feriados nacionais e suas vésperas.
-
-2. EFEITO DE REFERÊNCIA por categoria, medido no Favorita com as datas equivalentes do
-   Equador (datasets/favorita/eventos.csv, `python -m pipeline.eventos`). Só datas que
-   melhoraram a previsão na validação têm efeito ≠ 1; as demais começam neutras.
-
-3. EFEITO DA LOJA: para cada produto, a venda em dias de cada data ÷ a venda do mesmo dia
-   da semana nas 4 semanas anteriores (o mesmo método da referência). Encolhido para a
-   referência enquanto há poucas ocorrências:
-       efeito = (n · observado + K · referência) / (n + K)
-   Assim "quando o VR cai, esta loja vende 30% mais de mercearia" é aprendido sozinho.
-   Dias com duas datas juntas (feriado no dia do salário) entram descontando o efeito da outra.
-
-Na projeção diária, datas que o modelo semanal já enxerga (feriados e o fim de ano, pelo
-atributo de feriado e pela semana do ano) só REDISTRIBUEM a venda dentro da semana; as
-demais (salário, VR, Dia das Mães...) SOMAM por cima. No caminho por regra, todas somam.
-"""
+"""Calendário comercial brasileiro e efeito por categoria. A referência vem do Favorita; cada produto aprende o próprio efeito com as vendas da loja, encolhido para a referência enquanto há poucas ocorrências."""
 
 import datetime as dt
 import logging
@@ -39,27 +14,18 @@ K_PRIOR = 6.0
 MAX_DAY_MULT = 3.0
 LEARN_LOOKBACK_DAYS = 400
 
-# key: (rótulo, nome do efeito de referência no Favorita, o modelo semanal já enxerga?)
 EVENTS: dict[str, tuple[str, str | None, bool]] = {
     "salario": ("Salário (5º dia útil)", "pagamento", False),
     "adiantamento": ("Adiantamento (dia 20)", "pagamento", False),
     "vale": ("VR/VA na conta", "pagamento", False),
     "semana_natal": ("Semana do Natal", "semana_natal", True),
     "vespera_natal": ("Véspera de Natal", "vespera_natal", True),
-    "natal": ("Natal (loja fechada ou quase)", "ano_novo", True),
     "reveillon": ("Réveillon", "reveillon", True),
-    "ano_novo": ("Ano Novo", "ano_novo", True),
     "carnaval": ("Carnaval", "carnaval", True),
-    "pascoa": ("Páscoa", "pascoa", True),
-    "dia_das_maes": ("Dia das Mães", "dia_das_maes", False),
-    "dia_dos_pais": ("Dia dos Pais", None, False),
     "black_friday": ("Black Friday", "black_friday", False),
     "feriado": ("Feriado", "feriado", True),
     "vespera_feriado": ("Véspera de feriado", "vespera_feriado", False),
 }
-
-
-# ---------------------------------------------------------------- datas
 
 
 def _holidays(year: int) -> frozenset:
@@ -118,30 +84,26 @@ def _month_events(year: int, month: int, vr_day: int) -> dict:
         for day in range(18, 24):
             add(dt.date(year, 12, day), "semana_natal")
         add(dt.date(year, 12, 24), "vespera_natal")
-        add(dt.date(year, 12, 25), "natal")
         add(dt.date(year, 12, 31), "reveillon")
-    if month == 1:
-        add(dt.date(year, 1, 1), "ano_novo")
     from app.services.weekly_model import easter
 
     e = easter(year)
-    for key, first, span in (("carnaval", e - dt.timedelta(days=50), 4), ("pascoa", e - dt.timedelta(days=3), 3)):
-        for i in range(span):
-            day = first + dt.timedelta(days=i)
+    if month == 2 or month == 3:
+        for i in range(4):
+            day = e - dt.timedelta(days=50) + dt.timedelta(days=i)
             if day.month == month:
-                add(day, key)
-    if month == 5:
-        add(_nth_weekday(year, 5, 6, 2) - dt.timedelta(days=2), "dia_das_maes", 3)
-    if month == 8:
-        add(_nth_weekday(year, 8, 6, 2) - dt.timedelta(days=2), "dia_dos_pais", 3)
+                add(day, "carnaval")
     if month == 11:
         add(_nth_weekday(year, 11, 4, 4), "black_friday")
-    special = {"ano_novo", "natal", "vespera_natal", "reveillon", "carnaval", "pascoa"}
+    skip = {dt.date(year, 1, 1), dt.date(year, 12, 25),
+            easter(year) - dt.timedelta(days=3), easter(year) - dt.timedelta(days=2),
+            easter(year) - dt.timedelta(days=1)}
     for h in _holidays(year):
-        if h.month == month and not (out.get(h, set()) & special):
+        if h.month == month and h not in skip and not (out.get(h, set()) & {"vespera_natal", "reveillon", "carnaval"}):
             add(h, "feriado")
         before = h - dt.timedelta(days=1)
-        if before.year == year and before.month == month and before not in _holidays(year) and not (out.get(before, set()) & special):
+        if (before.year == year and before.month == month and before not in _holidays(year)
+                and before not in skip and not (out.get(before, set()) & {"vespera_natal", "reveillon", "carnaval"})):
             add(before, "vespera_feriado")
     return out
 
@@ -150,7 +112,14 @@ def events_on(day: dt.date, vr_day: int = 0) -> set[str]:
     return set(_month_events(day.year, day.month, int(vr_day or 0)).get(day, set()))
 
 
-# ---------------------------------------------------------------- efeito de referência
+def custom_effect(e: dict) -> float:
+    """Efeito da data do mercado; 0 = loja fechada, ausente = 1 (neutro)."""
+    return float(e["effect"]) if e.get("effect") is not None else 1.0
+
+
+def custom_on(day: dt.date, custom: list[dict] | None) -> list[dict]:
+    """Datas comemorativas cadastradas pela loja que caem neste dia."""
+    return [e for e in (custom or []) if int(e["month"]) == day.month and int(e["day"]) == day.day]
 
 
 @lru_cache(maxsize=1)
@@ -180,24 +149,25 @@ def reference_effect(key: str, category: str | None) -> float:
     return 1.0
 
 
-# ---------------------------------------------------------------- aprendizado na loja
-
-
-def learn_effects(day_totals: dict, start: dt.date, end: dt.date, category: str | None, vr_day: int = 0) -> dict:
+def learn_effects(day_totals: dict, start: dt.date, end: dt.date, category: str | None, vr_day: int = 0,
+                  custom: list[dict] | None = None) -> dict:
     """Efeito de cada data para ESTE produto nesta loja, encolhido para a referência.
 
     1ª passada: só dias com uma data (efeito puro). 2ª passada: dias com duas ou mais datas
     (ex.: feriado que cai no dia do salário) entram com a razão dividida pelo efeito já
-    estimado das outras datas. Sem isso, um terço dos feriados do ano se perderia."""
+    estimado das outras datas. Sem isso, um terço dos feriados do ano se perderia.
+    Datas comemorativas da loja ficam fora do aprendizado: o efeito delas é o informado."""
     days = [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
+    custom_days = {d for d in days if custom_on(d, custom)}
     flagged = {d: events_on(d, vr_day) for d in days}
     observations = []
     for d in days:
         evs = flagged[d]
-        if not evs:
+        if not evs or d in custom_days:
             continue
         base = [day_totals.get(d - dt.timedelta(weeks=w), 0.0) for w in range(1, 5)
-                if not flagged.get(d - dt.timedelta(weeks=w)) and d - dt.timedelta(weeks=w) >= start]
+                if not flagged.get(d - dt.timedelta(weeks=w)) and d - dt.timedelta(weeks=w) >= start
+                and d - dt.timedelta(weeks=w) not in custom_days]
         if len(base) < 2:
             continue
         expected = statistics.mean(base)
@@ -237,14 +207,13 @@ def learn_effects(day_totals: dict, start: dt.date, end: dt.date, category: str 
     return combine(ratios)
 
 
-# ---------------------------------------------------------------- multiplicador por dia
-
-
-def day_multipliers(start: dt.date, days: int, effects: dict, vr_day: int = 0, model_path: bool = False) -> list[float]:
+def day_multipliers(start: dt.date, days: int, effects: dict, vr_day: int = 0, model_path: bool = False,
+                    custom: list[dict] | None = None) -> list[float]:
     """Multiplicador de cada dia da projeção.
 
     model_path=True: datas que o modelo semanal já enxerga só redistribuem dentro da semana
-    (média 1 na semana seg-dom); as outras multiplicam."""
+    (média 1 na semana seg-dom); as outras multiplicam. Datas da própria loja multiplicam
+    sempre, porque o modelo não as conhece."""
 
     def parts(d):
         known = extra = 1.0
@@ -254,6 +223,8 @@ def day_multipliers(start: dt.date, days: int, effects: dict, vr_day: int = 0, m
                 known *= eff
             else:
                 extra *= eff
+        for e in custom_on(d, custom):
+            extra *= custom_effect(e)
         return known, extra
 
     out = []
@@ -269,7 +240,8 @@ def day_multipliers(start: dt.date, days: int, effects: dict, vr_day: int = 0, m
     return out
 
 
-def upcoming(start: dt.date, days: int, effects: dict, vr_day: int = 0) -> list[dict]:
+def upcoming(start: dt.date, days: int, effects: dict, vr_day: int = 0,
+             custom: list[dict] | None = None) -> list[dict]:
     """Próximas datas (uma linha por data e evento), para a tela."""
     rows = []
     for i in range(days):
@@ -278,4 +250,23 @@ def upcoming(start: dt.date, days: int, effects: dict, vr_day: int = 0) -> list[
             e = effects.get(key, {"effect": 1.0, "source": "neutro", "n": 0})
             rows.append({"date": d.isoformat(), "event": key, "label": EVENTS[key][0], "effect": round(e["effect"], 3),
                          "source": e["source"], "n": e["n"]})
+        for e in custom_on(d, custom):
+            rows.append({"date": d.isoformat(), "event": f"custom:{e['name']}", "label": e["name"],
+                         "effect": round(custom_effect(e), 3), "source": "personalizado", "n": 0})
     return rows
+
+
+# shortcut: datas móveis não se ajustam sozinhas, reajustar quando virar o ano.
+def default_events(year: int) -> list[dict]:
+    from app.services.weekly_model import easter
+
+    pascoa = easter(year) - dt.timedelta(days=2)
+    maes = _nth_weekday(year, 5, 6, 2)
+    pais = _nth_weekday(year, 8, 6, 2)
+    return [
+        {"name": "Natal", "month": 12, "day": 25, "effect": 0.0},
+        {"name": "Ano Novo", "month": 1, "day": 1, "effect": 0.0},
+        {"name": "Páscoa", "month": pascoa.month, "day": pascoa.day, "effect": 1.0},
+        {"name": "Dia das Mães", "month": maes.month, "day": maes.day, "effect": 1.0},
+        {"name": "Dia dos Pais", "month": pais.month, "day": pais.day, "effect": 1.0},
+    ]

@@ -1,19 +1,4 @@
-"""ERP/PDV file import — the integration entry point.
-
-Small markets already keep their data in a PDV/ERP; re-typing the catalog and
-the sales history is the main adoption barrier. This module accepts the CSV/TXT
-export as it comes out of those systems (';', ',', tab or '|'; UTF-8 or
-Windows-1252; decimal comma; dd/mm/yyyy dates), maps the columns by their
-header names and detects the file kind:
-
-  - "sales":   one row per item sold (date + product + quantity [+ price, receipt])
-  - "catalog": one row per product (product + price/cost/stock, no date)
-
-Rules that keep the ERP as the source of truth:
-  - imported sales are HISTORY: they feed the learning but never move stock;
-  - the catalog import sets price, cost and the current stock;
-  - the same file (same hash) cannot be imported twice into the same market.
-"""
+"""Importação de CSV/TXT do PDV/ERP. Vendas são histórico (não mexem no estoque); o cadastro define preço, custo e saldo. Arquivo repetido (mesmo hash) é rejeitado."""
 
 import csv
 import datetime as dt
@@ -29,9 +14,6 @@ from app.services.clock import LOCAL_TZ
 MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_ROWS = 50_000
 
-# Canonical field -> accepted header names (already normalized: lowercase,
-# no accents, single spaces). Order inside FIELD_ORDER decides who wins a
-# header when two fields could claim it.
 SYNONYMS: dict[str, tuple[str, ...]] = {
     "date": ("data", "data venda", "data da venda", "dt", "dt venda", "dt emissao", "data emissao",
              "emissao", "data movimento", "dt movimento", "dia", "date", "sale date"),
@@ -57,7 +39,6 @@ SYNONYMS: dict[str, tuple[str, ...]] = {
 FIELD_ORDER = ("date", "time", "receipt", "sku", "product", "quantity", "unit_price", "total",
                "cost", "stock", "unit", "value")
 
-# Too generic to match inside a longer header ("Valor Venda" is not a receipt id).
 CONTAINMENT_EXCLUDE = {"venda", "item", "dia", "doc", "nota", "ref", "nome", "desc", "name", "code"}
 
 FIELD_LABELS = {
@@ -95,9 +76,6 @@ def file_hash(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-# ---------------------------------------------------------------- decoding
-
-
 def decode(raw: bytes) -> tuple[str, str]:
     for enc in ("utf-8-sig", "cp1252"):
         try:
@@ -114,9 +92,6 @@ def sniff_delimiter(text: str) -> str:
     except csv.Error:
         counts = {d: head.count(d) for d in ";,\t|"}
         return max(counts, key=counts.get) if any(counts.values()) else ";"
-
-
-# ---------------------------------------------------------------- mapping
 
 
 def map_columns(headers: list[str]) -> dict[str, int]:
@@ -164,9 +139,6 @@ def detect_kind(mapping: dict[str, int]) -> str:
         "Não reconhecemos o tipo do arquivo. Para vendas: Data, Produto e Quantidade. "
         "Para cadastro: Produto e Preço/Custo/Estoque."
     )
-
-
-# ---------------------------------------------------------------- values
 
 
 def detect_decimal_comma(rows: list[list[str]], numeric_cols: list[int]) -> bool:
@@ -231,9 +203,6 @@ def parse_time(value: str) -> dt.time | None:
 def normalize_unit(value: str) -> str:
     v = normalize_header(value)
     return UNIT_ALIASES.get(v, (value or "unidade").strip()[:20] or "unidade")
-
-
-# ---------------------------------------------------------------- parsing
 
 
 @dataclass
@@ -398,9 +367,6 @@ def preview(parsed: ParsedFile, filename: str) -> dict:
         "errors": parsed.errors[:20],
         "warnings": warnings,
     }
-
-
-# ---------------------------------------------------------------- persistence
 
 
 async def apply_import(session, market, user, parsed: ParsedFile, raw: bytes, filename: str) -> dict:

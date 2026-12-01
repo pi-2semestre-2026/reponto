@@ -46,8 +46,6 @@ async def create_product(
     name = " ".join(payload.name.split())
     if len(name) < 2:
         raise HTTPException(status_code=422, detail="Informe um nome de produto com pelo menos dois caracteres")
-    # Serialize this name even when no product exists yet, without locking the
-    # parent market (which would conflict with foreign keys in background jobs).
     await db.execute(select(func.pg_advisory_xact_lock(
         func.hashtextextended(f"product-registration:{market.id}:{name.lower()}", 0)
     )))
@@ -147,8 +145,6 @@ async def list_products(
         .order_by(Product.created_at.desc())
     )
     products = result.scalars().all()
-    # Weekday projection moves every day, and products switch to the weekly model
-    # as soon as it is trained: refresh what is stale (cheap once a day).
     if await refresh_stale_products(db, market, list(products)):
         await db.commit()
     return products

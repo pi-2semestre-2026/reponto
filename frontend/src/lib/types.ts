@@ -23,6 +23,15 @@ export interface Market {
   created_at: string;
 }
 
+export interface MarketEvent {
+  id: string;
+  name: string;
+  month: number;
+  day: number;
+  effect: number;
+  created_at: string;
+}
+
 export interface Product {
   id: string;
   market_id: string;
@@ -136,7 +145,7 @@ export interface CalendarUpcoming {
   event: string;
   label: string;
   effect: number;
-  source: "loja" | "referencia" | "neutro";
+  source: "loja" | "referencia" | "neutro" | "personalizado";
   n: number;
 }
 
@@ -317,7 +326,7 @@ export interface Explanation {
 }
 
 export interface ModelScore {
-  key: "lgbm" | "ema" | "ma4" | "naive" | "snaive";
+  key: "lgbm" | "ma4" | "naive" | "snaive";
   name: string;
   mae: number;
   mape: number;
@@ -335,6 +344,9 @@ export interface Evaluation {
   dataset?: { name: string; stores: number; items: number; series: number; weeks: number; first_week: string; last_week: string };
   protocol?: {
     test_weeks: number;
+    validation_weeks: number;
+    validation_period: string[];
+    test_period: string[];
     refit_every: number;
     folds: number;
     horizon: string;
@@ -354,9 +366,8 @@ export interface Evaluation {
   feature_importance?: { feature: string; label: string; pct: number }[];
   production_model?: { ready: boolean; kind: string; seasonal_ready?: boolean; trained_through?: string | null };
   validation_models?: ModelScore[];
-  improvement_vs_ema_pct?: number | null;
   improvement_small_vs_ma4_pct?: number | null;
   calibration?: { target_pct: number; coverage_pct: number; calibrated_on: string; measured_on: string };
-  by_tier?: { tier: string; label: string; rows: number; series: number; lgbm_wape: number; ma4_wape: number; ema_wape: number; q95: number; coverage_pct: number }[];
-  by_category?: { category: string; series: number; lgbm_wape: number; ma4_wape: number; ema_wape: number }[];
+  by_tier?: { tier: string; label: string; rows: number; series: number; lgbm_wape: number; ma4_wape: number; q95: number; coverage_pct: number }[];
+  by_category?: { category: string; series: number; lgbm_wape: number; ma4_wape: number }[];
 }

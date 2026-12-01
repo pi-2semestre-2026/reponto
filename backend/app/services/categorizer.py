@@ -1,10 +1,4 @@
-"""Product categorization: local keywords first (fast/free), LLM fallback.
-
-The LLM classifies the product into the user's PT-BR categories using their
-descriptions, and MAY create a brand-new PT-BR category when nothing fits.
-SystemMessage/HumanMessage are used directly — no {} templates — so JSON
-examples in the prompt are not interpreted as LangChain template variables.
-"""
+"""Categorização: keywords locais primeiro, LLM depois (pode criar categoria PT-BR), default Mercearia. SystemMessage/HumanMessage são usados diretos porque o prompt tem exemplos JSON com chaves {}."""
 
 import asyncio
 import json
@@ -50,14 +44,12 @@ def keyword_categorize(product_name: str, categories: list[Category]) -> Categor
         longest = 0
         for kw in cat.keywords.split(","):
             k = normalize(kw)
-            # Short keywords only count as whole words: "maca" must not match "macarrao".
             hit = (k in words) if len(k) <= 4 else (k in n)
             if k and hit:
                 matched += 1
                 longest = max(longest, len(k))
         if matched == 0:
             continue
-        # The default category competes like any other and only loses ties.
         is_default = cat.name == DEFAULT_CATEGORY_NAME
         best_is_default = best is not None and best.name == DEFAULT_CATEGORY_NAME
         if (
@@ -249,8 +241,6 @@ async def process_product_background(product_id) -> None:
             category, method = await resolve_category(product.name)
             product.category_id = category.id
             product.status = "ready"
-            # Items sold (or imported) before the AI finished carry the
-            # provisional default category: move them to the real one.
             await session.execute(
                 update(SaleItem)
                 .where(SaleItem.product_id == product.id, SaleItem.category_id.is_distinct_from(category.id))

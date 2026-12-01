@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { Check, Gamepad2, Globe, LogOut, Moon, ShoppingBasket, Sun } from "lucide-react";
+import { Check, Eye, Globe, LogOut, Moon, ShoppingBasket, Sun } from "lucide-react";
 import { toast } from "sonner";
 import { BRAND_TOAST_MS, BrandToast } from "@/components/brand-toast";
 import { Wordmark } from "@/components/logo";
@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { LOCALES, useI18n } from "@/lib/i18n";
 import { api, setToken } from "@/lib/api";
+import { Switch } from "@/components/ui/switch";
 import type { User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -26,9 +27,10 @@ const NAV = [
   { href: "/markets", key: "nav.markets" },
   { href: "/sales", key: "nav.sales" },
   { href: "/categories", key: "nav.categories" },
-  { href: "/modelo", key: "nav.model" },
-  { href: "/laboratorio", key: "nav.lab" },
+  { href: "/validacao", key: "nav.validation" },
 ];
+
+const REVEAL_KEY = "reponto_validacao_visivel";
 
 export function Header({ active }: { active?: string }) {
   const { t, locale, setLocale } = useI18n();
@@ -36,15 +38,23 @@ export function Header({ active }: { active?: string }) {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [mounted, setMounted] = useState(false);
+  const [showValidation, setShowValidation] = useState(false);
 
   useEffect(() => {
     setMounted(true);
+    setShowValidation(sessionStorage.getItem(REVEAL_KEY) === "1");
     if (!sessionStorage.getItem("reponto_token")) {
       router.replace("/login");
       return;
     }
     api.me().then(setUser).catch(() => {});
   }, [router]);
+
+  const toggleValidation = (visible: boolean) => {
+    setShowValidation(visible);
+    if (visible) sessionStorage.setItem(REVEAL_KEY, "1");
+    else sessionStorage.removeItem(REVEAL_KEY);
+  };
 
   const logout = () => {
     setToken(null);
@@ -66,7 +76,7 @@ export function Header({ active }: { active?: string }) {
         </button>
 
         <nav className="ml-6 hidden items-center gap-1 md:flex">
-          {NAV.map((item) => (
+          {NAV.filter((item) => item.href !== "/validacao" || showValidation).map((item) => (
             <button
               key={item.href}
               onClick={() => router.push(item.href)}
@@ -132,8 +142,11 @@ export function Header({ active }: { active?: string }) {
             <DropdownMenuContent align="end">
               <DropdownMenuLabel>{user?.email}</DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => router.push("/admin/simulador")}>
-                <Gamepad2 /> {t("nav.simulator")}
+              <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="justify-between gap-6">
+                <span className="flex items-center gap-2">
+                  <Eye /> {t("nav.validationToggle")}
+                </span>
+                <Switch checked={showValidation} onCheckedChange={toggleValidation} aria-label={t("nav.validationToggle")} />
               </DropdownMenuItem>
               <DropdownMenuItem onClick={logout}>
                 <LogOut /> {t("nav.logout")}

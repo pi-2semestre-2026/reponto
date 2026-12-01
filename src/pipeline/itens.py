@@ -21,7 +21,7 @@ from pipeline.config import PROCESSED_DIR, ROOT_DIR
 RAW_ITEMS_DIR = ROOT_DIR / "data" / "raw" / "favorita_itens"
 WEEKLY_ITEMS_FILE = PROCESSED_DIR / "favorita_itens_semanal.parquet"
 FIRST_MONDAY = pd.Timestamp("2013-01-07")
-N_WEEKS = 240  # semanas completas, seg-dom, de 2013-01-07 a 2017-08-13 (igual ao arquivo por família)
+N_WEEKS = 240
 CHUNK_ROWS = 10_000_000
 
 
@@ -59,7 +59,6 @@ def weekly_from_chunks(path=None, chunk_rows: int = CHUNK_ROWS) -> pd.DataFrame:
         parts.append(chunk.groupby(["store_nbr", "item_nbr", "week"], sort=False)["unit_sales"].sum().reset_index())
         print(f"  bloco {i + 1}: {len(chunk):,} linhas ({time.perf_counter() - started:.0f}s)", flush=True)
     weekly = pd.concat(parts, ignore_index=True)
-    # uma semana pode cair em dois blocos: soma de novo
     weekly = weekly.groupby(["store_nbr", "item_nbr", "week"], sort=True)["unit_sales"].sum().reset_index()
     return weekly.rename(columns={"unit_sales": "sales"}).astype({"sales": "float32"})
 

@@ -151,7 +151,6 @@ export const simApi = {
   report: (sid: string) => request<{ report: SimReport; coach: SimCoach }>(`/sessions/${sid}/report`),
   deleteSession: (sid: string) => request<{ ok: boolean }>(`/sessions/${sid}`, { method: "DELETE" }),
 };
-// ---------------------------------------------------------------- laboratório da banca
 
 export interface LabDay {
   day: number;
@@ -229,13 +228,14 @@ export interface LabSnapshot {
   customers_per_day: number;
   products: LabProduct[];
   stores: { ai: LabStore; noai: LabStore };
+  days: { day: number; demand: number; ai_sold: number; noai_sold: number; ai_forecast: number; noai_forecast: number }[];
   shifts: { kind: string; label: string; day: number; date: string; product: string }[];
   available_shifts: { kind: string; label: string }[];
 }
 
 export const labApi = {
-  create: (seed?: number | null) =>
-    request<{ sid: string; snapshot: LabSnapshot }>("/lab", { method: "POST", body: JSON.stringify({ seed: seed ?? null }) }),
+  create: (days = 91, seed?: number | null) =>
+    request<{ sid: string; snapshot: LabSnapshot }>("/lab", { method: "POST", body: JSON.stringify({ seed: seed ?? null, days }) }),
   step: (sid: string, days: number) =>
     request<{ snapshot: LabSnapshot }>(`/lab/${sid}/step`, { method: "POST", body: JSON.stringify({ days }) }),
   shift: (sid: string, kind: string) =>

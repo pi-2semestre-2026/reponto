@@ -29,7 +29,6 @@ FAST_MEDIAN = 3.0
 GAP_WEEKS_FAST = 4
 GAP_WEEKS_SLOW = 12
 SEED = 2026
-# séries por faixa de venda semanal mediana (un/semana)
 TIER_EDGES = (5.0, 20.0, 200.0)
 TIER_TARGET = {0: 1000, 1: 1400, 2: 1200, 3: 400}
 
@@ -59,7 +58,7 @@ def densify_and_split(weekly: pd.DataFrame, chosen: pd.DataFrame) -> pd.DataFram
     out = []
     for (store, item), s in w.groupby(["store_nbr", "item_nbr"], sort=False):
         first, last, med = int(s["first"].iloc[0]), int(s["last"].iloc[0]), float(s["median_nonzero"].iloc[0])
-        s = s[(s["week"] >= first) & (s["week"] <= last)]  # semanas zeradas por devolução fora do período ativo
+        s = s[(s["week"] >= first) & (s["week"] <= last)]
         full = pd.Series(0.0, index=np.arange(first, last + 1))
         full.loc[s["week"].to_numpy()] = s["sales"].to_numpy()
         zero = (full.to_numpy() == 0)

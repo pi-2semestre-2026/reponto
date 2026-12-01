@@ -1,32 +1,4 @@
-"""Walk-forward backtest of the production weekly model, on real supermarket data.
-
-Answers the project's central question with numbers: does the model that the
-app actually uses beat what a spreadsheet would do — and the app's previous
-rule — on weekly demand, and is its safety margin honest?
-
-Data: Favorita (datasets/favorita/semanal.csv.gz) — 1.729 store x family
-series of a real Ecuadorian chain, 240 weeks (2013-2017), every volume from a
-few units to tens of thousands per week.
-
-Protocol (no leakage, no tuning on the test set):
-  - validation year (52 weeks) and test year (the last 52 weeks), both scored
-    with an expanding-window walk-forward, refitting every REFIT_EVERY weeks;
-    every forecast uses only weeks strictly before it;
-  - the model design (Tweedie loss with log-level offset, features) was chosen
-    on the validation year; the test year is reported untouched;
-  - the 95% upper bound is calibrated on the validation year and its coverage
-    is MEASURED on the test year (split conformal);
-  - every baseline is scored on the very same rows:
-        4-week moving average (the spreadsheet), the app's previous rule
-        (exponential decay, half-life 30 days, 90-day window), last week,
-        same week last year.
-Metrics: MAE, MAPE, WAPE and bias, overall and per volume tier (a product of
-a neighbourhood market sells < 200 units/week, so the small tiers matter most).
-
-Finally the production model is refit on ALL weeks and saved, with conformal
-multipliers recalibrated on the most recent held-out year. Runs once in a
-background thread (~2-4 min) and persists the result; the API only reads it.
-"""
+"""Backtest walk-forward do modelo semanal em vendas reais. A validação escolhe o desenho; o ano de teste fica intacto. Limites calibrados na validação, cobertura medida no teste."""
 
 import datetime as dt
 import json
@@ -44,10 +16,7 @@ from app.services import weekly_model as wm
 
 logger = logging.getLogger("evaluation")
 
-EVAL_VERSION = 5
-# Training/validation data. Item level (store x product) was chosen over the family
-# level on the validation year (scripts/experimentos/frente_b.py): the family-trained
-# model did not transfer to single products (worse than the moving average there).
+EVAL_VERSION = 6
 TRAINING_DATASETS = ("favorita_itens", "favorita")
 
 
@@ -65,7 +34,6 @@ EMA_WINDOW_WEEKS = 13
 
 MODEL_LABELS = {
     "lgbm": "LightGBM (Reponto)",
-    "ema": "Regra anterior do app (média com decaimento)",
     "ma4": "Média móvel 4 semanas",
     "naive": "Repetir a semana passada",
     "snaive": "Mesma semana do ano passado",
@@ -88,9 +56,6 @@ def _result_path() -> str:
     return os.path.join(base, "evaluation.json")
 
 
-# ---------------------------------------------------------------- data
-
-
 def dataset_file(name: str = "favorita") -> Path:
     """`favorita` = loja x família; `favorita_itens` = loja x item (pipeline.app_export_itens)."""
     return Path(get_settings().DATASET_DIR) / name / "semanal.csv.gz"
@@ -108,7 +73,7 @@ def load_weekly(name: str = "favorita") -> pd.DataFrame:
 
 
 def ema_forecast(data: pd.DataFrame) -> pd.Series:
-    """The app's previous rule on weekly data: decay 2^(-age/half-life) over 13 weeks."""
+    """Média ponderada das últimas semanas, com decaimento exponencial."""
     g = data.groupby("series", sort=False)["sales"]
     num = pd.Series(0.0, index=data.index)
     den = pd.Series(0.0, index=data.index)
@@ -120,9 +85,6 @@ def ema_forecast(data: pd.DataFrame) -> pd.Series:
         den += weight * past.notna()
         count += past.notna().astype(int)
     return (num / den).where(count >= 4)
-
-
-# ---------------------------------------------------------------- scoring
 
 
 def score(actual, pred) -> dict:
@@ -161,8 +123,8 @@ def walk_forward(data: pd.DataFrame, period: list) -> tuple[pd.DataFrame, list[d
 
 
 def with_baselines(res: pd.DataFrame) -> pd.DataFrame:
-    res = res.assign(pred_ma4=res["ma4"], pred_naive=res["lag1"], pred_snaive=res["lag52"], pred_ema=res["ema"])
-    keep = ["pred_lgbm", "pred_ma4", "pred_naive", "pred_snaive", "pred_ema"]
+    res = res.assign(pred_ma4=res["ma4"], pred_naive=res["lag1"], pred_snaive=res["lag52"])
+    keep = ["pred_lgbm", "pred_ma4", "pred_naive", "pred_snaive"]
     return res.dropna(subset=keep).reset_index(drop=True)
 
 
@@ -178,16 +140,12 @@ def gain(base: float | None, new: float | None) -> float | None:
     return round((base - new) / base * 100, 1) if base and new is not None else None
 
 
-# ---------------------------------------------------------------- backtest
-
-
 def run_backtest() -> dict:
     started = time.perf_counter()
     source = training_dataset()
     weekly = load_weekly(source)
     by_item = "item_nbr" in weekly
     data = wm.add_features(weekly)
-    data["ema"] = ema_forecast(data)
     data = wm.trainable(data)
     data["tier"] = np.array(wm.TIER_LABELS)[np.digitize(data["level"], wm.TIER_EDGES)]
 
@@ -202,9 +160,8 @@ def run_backtest() -> dict:
     models = model_table(test)
     validation_models = model_table(val)
     by_key = {m["key"]: m for m in models}
-    lg, ma, ema = by_key["lgbm"], by_key["ma4"], by_key["ema"]
+    lg, ma = by_key["lgbm"], by_key["ma4"]
 
-    # Conformal: calibrate on validation, measure on test.
     calib = wm.conformal_quantiles(val["sales"], val["pred_lgbm"], val["level"])
     q_test = test["tier"].map(lambda t: calib[t]["q"])
     test["covered"] = test["sales"] <= test["pred_lgbm"] * q_test
@@ -222,7 +179,6 @@ def run_backtest() -> dict:
                 "series": int(f["series"].nunique()),
                 "lgbm_wape": wape_of(f, "lgbm"),
                 "ma4_wape": wape_of(f, "ma4"),
-                "ema_wape": wape_of(f, "ema"),
                 "q95": calib[label]["q"],
                 "coverage_pct": round(float(f["covered"].mean() * 100), 1),
             }
@@ -231,11 +187,11 @@ def run_backtest() -> dict:
     folds = []
     for i, meta in enumerate(test_folds):
         f = test[test["fold"] == i]
-        folds.append({**meta, "weeks": int(f["week_start"].nunique()), "lgbm_wape": wape_of(f, "lgbm"), "ma4_wape": wape_of(f, "ma4"), "ema_wape": wape_of(f, "ema")})
+        folds.append({**meta, "weeks": int(f["week_start"].nunique()), "lgbm_wape": wape_of(f, "lgbm"), "ma4_wape": wape_of(f, "ma4")})
 
-    weekly_total = test.groupby("week_start")[["sales", "pred_lgbm", "pred_ma4", "pred_ema"]].sum().reset_index()
+    weekly_total = test.groupby("week_start")[["sales", "pred_lgbm", "pred_ma4"]].sum().reset_index()
     weekly_points = [
-        {"week": pd.Timestamp(r.week_start).date().isoformat(), "actual": round(float(r.sales)), "lgbm": round(float(r.pred_lgbm)), "ma4": round(float(r.pred_ma4)), "ema": round(float(r.pred_ema))}
+        {"week": pd.Timestamp(r.week_start).date().isoformat(), "actual": round(float(r.sales)), "lgbm": round(float(r.pred_lgbm)), "ma4": round(float(r.pred_ma4))}
         for r in weekly_total.itertuples(index=False)
     ]
 
@@ -252,7 +208,7 @@ def run_backtest() -> dict:
     ]
     by_category = sorted(
         (
-            {"category": c, "series": int(f["series"].nunique()), "lgbm_wape": wape_of(f, "lgbm"), "ma4_wape": wape_of(f, "ma4"), "ema_wape": wape_of(f, "ema")}
+            {"category": c, "series": int(f["series"].nunique()), "lgbm_wape": wape_of(f, "lgbm"), "ma4_wape": wape_of(f, "ma4")}
             for c, f in test.assign(cat=test["series"].map(weekly.drop_duplicates("series").set_index("series")["category"])).groupby("cat")
         ),
         key=lambda x: x["category"],
@@ -291,7 +247,6 @@ def run_backtest() -> dict:
             }
         )
 
-    # Production model: every known week; margins recalibrated on the latest held-out year.
     production = wm.fit(data)
     production_quantiles = wm.conformal_quantiles(test["sales"], test["pred_lgbm"], test["level"])
     trained_through = pd.Timestamp(data["week_start"].max()).date().isoformat()
@@ -348,7 +303,6 @@ def run_backtest() -> dict:
         "validation_models": validation_models,
         "winner": min(models, key=lambda m: m["wape"])["key"],
         "improvement_vs_ma4_pct": gain(ma["wape"], lg["wape"]),
-        "improvement_vs_ema_pct": gain(ema["wape"], lg["wape"]),
         "improvement_small_vs_ma4_pct": gain(wape_of(small, "ma4"), wape_of(small, "lgbm")),
         "win_rate_vs_ma4_pct": win_rate,
         "calibration": {
@@ -371,9 +325,6 @@ def run_backtest() -> dict:
             "min_weeks": wm.MIN_WEEKS,
         },
     }
-
-
-# ---------------------------------------------------------------- persistence
 
 
 def load_result() -> dict | None:

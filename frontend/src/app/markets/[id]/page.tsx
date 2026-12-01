@@ -8,6 +8,7 @@ import {
   ArrowUp,
   ArrowUpDown,
   Brain,
+  CalendarDays,
   ClipboardList,
   FileSpreadsheet,
   Loader2,
@@ -24,6 +25,7 @@ import {
 import { toast } from "sonner";
 import { Header } from "@/components/header";
 import { ImportDialog } from "@/components/import-dialog";
+import { MarketEventsDialog } from "@/components/market-events-dialog";
 import { LearningPanelDialog } from "@/components/learning-panel";
 import { PontoDot } from "@/components/ponto-dot";
 import { SaleCartDialog } from "@/components/sale-cart";
@@ -78,6 +80,7 @@ export default function MarketPage() {
   const [adjustProduct, setAdjustProduct] = useState<Product | null>(null);
   const [deleteProduct, setDeleteProduct] = useState<Product | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [eventsOpen, setEventsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
 
@@ -170,6 +173,9 @@ export default function MarketPage() {
                 </span>
                 <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => setSettingsOpen(true)}>
                   <Settings className="h-4 w-4" /> {t("market.settings")}
+                </Button>
+                <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => setEventsOpen(true)}>
+                  <CalendarDays className="h-4 w-4" /> {t("market.eventsTitle")}
                 </Button>
               </div>
             </div>
@@ -312,6 +318,9 @@ export default function MarketPage() {
           onSaved={load}
         />
       )}
+      {market && (
+        <MarketEventsDialog marketId={market.id} open={eventsOpen} onOpenChange={setEventsOpen} onChanged={load} />
+      )}
     </div>
   );
 }
@@ -370,14 +379,14 @@ function ProductRow({
               coverage < cycleDays * 0.4 ? "font-bold text-destructive" : coverage < cycleDays ? "font-semibold text-amber-600" : ""
             }
           >
-            {fmtNum(Math.round(coverage * 10) / 10)} <span className="text-xs text-muted-foreground">{t("market.days")}</span>
+            ~{Math.round(coverage)} <span className="text-xs text-muted-foreground">{Math.round(coverage) === 1 ? t("market.day") : t("market.days")}</span>
           </span>
         )}
       </TableCell>
       <TableCell>
         {status === "processing" && (
           <Badge variant="ai" className="gap-1.5">
-            <PontoDot className="h-2 w-2" /> IA
+            <PontoDot className="h-2 w-2" /> {t("dash.processing")}
           </Badge>
         )}
         {status === "out" && <Badge variant="destructive">{t("market.stockStatus.out")}</Badge>}
@@ -391,7 +400,7 @@ function ProductRow({
           <Tooltip>
             <TooltipTrigger asChild>
               <button onClick={onLearning} className="flex items-center gap-1.5 hover:opacity-80">
-                <span className="font-bold">{fmtNum(p.learned_rate)}</span>
+                <span className="font-bold">~{Math.round(p.learned_rate)}</span>
                 <span className="text-xs text-muted-foreground">{t("market.perDay")}</span>
                 <Badge variant={confVariant} className="px-1.5 py-0 text-[10px]">
                   {t(`market.confidence.${p.confidence}`)}
@@ -770,7 +779,6 @@ function MarketSettingsDialog({
   };
 
   const remove = async () => {
-    // Excluir apaga produtos e histórico de recomendação: pede um segundo clique.
     if (!confirmDelete) {
       setConfirmDelete(true);
       return;
@@ -789,7 +797,7 @@ function MarketSettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t("market.settings")}</DialogTitle>
         </DialogHeader>

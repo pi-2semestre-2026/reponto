@@ -1,7 +1,6 @@
 import { API_URL, setToken } from "./api";
 import { getToken } from "./token";
 
-/** Subscribe to committed database changes; return cleanup for React effects. */
 export function subscribeEvents(onChange: () => Promise<void>) {
   let stopped = false;
   let controller: AbortController | undefined;
@@ -61,7 +60,6 @@ export function subscribeEvents(onChange: () => Promise<void>) {
         reader.releaseLock();
       }
     } catch {
-      // Retry the event connection, without periodically fetching sales.
     } finally {
       if (controller === connection) controller = undefined;
       if (!stopped && !connection.signal.aborted) retry = setTimeout(connect, 3000);
