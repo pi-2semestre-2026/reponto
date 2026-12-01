@@ -14,6 +14,7 @@ import type {
   SalePage,
   User,
 } from "./types";
+import { clearGateToken, gateToken } from "./gate-token";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -42,6 +43,8 @@ async function request<T>(method: string, path: string, body?: unknown, params?:
   const headers: Record<string, string> = {};
   const t = token();
   if (t) headers["Authorization"] = `Bearer ${t}`;
+  const gate = gateToken();
+  if (gate) headers["X-Gate-Token"] = gate;
   const isForm = typeof FormData !== "undefined" && body instanceof FormData;
   if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
 
@@ -67,6 +70,16 @@ async function request<T>(method: string, path: string, body?: unknown, params?:
       setToken(null);
       window.location.href = "/login";
     }
+    if (
+      res.status === 403 &&
+      typeof window !== "undefined" &&
+      detail !== null &&
+      typeof detail === "object" &&
+      (detail as { code?: unknown }).code === "gate_required"
+    ) {
+      clearGateToken();
+      window.location.href = "/senha";
+    }
     const first = Array.isArray(detail) ? (detail[0] as { msg?: unknown } | undefined) : undefined;
     const message = typeof detail === "string" ? detail
       : detail && typeof detail === "object" && "message" in detail && typeof detail.message === "string" ? detail.message
@@ -88,6 +101,7 @@ export const api = {
   login: (email: string, password: string) =>
     api.post<{ access_token: string }>("/auth/login", { email, password }),
   me: () => api.get<User>("/auth/me"),
+  unlockGate: (password: string) => api.post<{ gate_token: string }>("/gate", { password }),
 
   markets: () => api.get<Market[]>("/markets"),
   createMarket: (body: Omit<Market, "id" | "created_at">) => api.post<Market>("/markets", body),

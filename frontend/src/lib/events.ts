@@ -1,4 +1,5 @@
 import { API_URL, setToken } from "./api";
+import { gateToken } from "./gate-token";
 import { getToken } from "./token";
 
 export function subscribeEvents(onChange: () => Promise<void>) {
@@ -27,7 +28,7 @@ export function subscribeEvents(onChange: () => Promise<void>) {
     controller = connection;
     try {
       const response = await fetch(`${API_URL}/events`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}`, ...(gateToken() ? { "X-Gate-Token": gateToken() as string } : {}) },
         signal: connection.signal,
         cache: "no-store",
       });

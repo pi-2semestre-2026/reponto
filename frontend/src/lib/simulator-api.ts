@@ -1,4 +1,5 @@
 import { getToken } from "@/lib/token";
+import { gateToken } from "@/lib/gate-token";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -117,11 +118,13 @@ export interface CreateSessionIn {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = getToken();
+  const gate = gateToken();
   const res = await fetch(`${API_BASE}/admin/simulator${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(gate ? { "X-Gate-Token": gate } : {}),
       ...(init?.headers ?? {}),
     },
     cache: "no-store",

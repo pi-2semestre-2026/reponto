@@ -1,12 +1,13 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.bootstrap import prepare_data
 from app.config import get_settings
-from app.routers import analytics, auth, categories, events, imports, markets, model_eval, products, purchases, sales
+from app.gate import require_gate
+from app.routers import analytics, auth, categories, events, gate, imports, markets, model_eval, products, purchases, sales
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -25,7 +26,13 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Reponto API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(
+    title="Reponto API",
+    version="1.0.0",
+    lifespan=lifespan,
+    # Portaria da senha única: vale para todas as rotas, inclusive /docs e /admin.
+    dependencies=[Depends(require_gate)],
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -36,6 +43,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(gate.router)
 app.include_router(events.router)
 app.include_router(markets.router)
 app.include_router(products.router)

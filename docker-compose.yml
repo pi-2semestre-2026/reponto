@@ -27,6 +27,8 @@ services:
       OBS_WINDOW_DAYS: ${OBS_WINDOW_DAYS:-90}
       EMA_HALF_LIFE_DAYS: ${EMA_HALF_LIFE_DAYS:-30}
       FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:-http://localhost:${FRONTEND_PORT:-3000},http://127.0.0.1:${FRONTEND_PORT:-3000}}
+      ACCESS_PASSWORD: ${ACCESS_PASSWORD:-pi-pr1me1ro-s3m3str3}
+      GATE_SECRET: ${GATE_SECRET:-reponto-gate-secret-dev-only-change-me}
     volumes:
       - ./datasets:/datasets:ro
       - ml_data:/app/ml_data
@@ -49,6 +51,9 @@ services:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
+    environment:
+      ACCESS_PASSWORD: ${ACCESS_PASSWORD:-pi-pr1me1ro-s3m3str3}
+      GATE_SECRET: ${GATE_SECRET:-reponto-gate-secret-dev-only-change-me}
     depends_on:
       - backend
 
@@ -56,7 +61,8 @@ services:
     # Caixa de mercado (PDV simulado). Fala com o backend pelo proxy /api/ do Nginx.
     build: ./caixa
     environment:
-      FRONTEND_PORT: ${FRONTEND_PORT:-3000}
+      # Atalho /reponto do caixa: por padrão volta ao frontend no mesmo host/porta.
+      FRONTEND_REDIRECT: ${FRONTEND_REDIRECT:-http://$$host:${FRONTEND_PORT:-3000}/dashboard}
     ports:
       - "${CAIXA_PORT:-3301}:80"
     depends_on:

@@ -42,7 +42,15 @@
   </header>
   <main>
     <div id="message" role="status" aria-live="polite" hidden></div>
-    <section id="login-panel" class="panel login">
+    <section id="gate-panel" class="panel login">
+      <span class="eyebrow"><span data-i18n="ACESSO RESTRITO">ACESSO RESTRITO</span></span><h2><span data-i18n="Área protegida">Área protegida</span></h2>
+      <p><span data-i18n="Digite a senha de acesso do Reponto para abrir o caixa.">Digite a senha de acesso do Reponto para abrir o caixa.</span></p>
+      <form id="gate-form">
+        <label><span data-i18n="Senha de acesso">Senha de acesso</span><input id="gate-password" type="password" autocomplete="current-password" required></label>
+        <button id="gate-button" class="press" type="submit"><span data-i18n="Desbloquear">Desbloquear</span></button>
+      </form>
+    </section>
+    <section id="login-panel" class="panel login" hidden>
       <span class="eyebrow"><span data-i18n="ABERTURA DO CAIXA">ABERTURA DO CAIXA</span></span><h2><span data-i18n="Vamos começar?">Vamos começar?</span></h2>
       <p><span data-i18n="Entre com sua conta do Reponto para vender os produtos dos seus mercados.">Entre com sua conta do Reponto para vender os produtos dos seus mercados.</span></p>
       <form id="login-form">

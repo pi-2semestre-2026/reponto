@@ -35,6 +35,7 @@ let lastHistoryKey = '';
 let lastSale = null;
 let historyErrorKey = '';
 let token = sessionStorage.getItem('caixa-token') || '';
+let gate = sessionStorage.getItem('caixa-gate') || '';
 let products = [];
 let cart = new Map();
 let busy = false;
@@ -65,12 +66,13 @@ async function startEvents() {
   eventController = controller;
   try {
     const response = await fetch('/api/events', {
-      headers: {Authorization: 'Bearer ' + session}, signal: controller.signal,
+      headers: {Authorization: 'Bearer ' + session, ...(gate ? {'X-Gate-Token': gate} : {})}, signal: controller.signal,
     });
     if (response.status === 401) {
       if (token === session) {logout(); message('Sua sessão expirou. Entre novamente.', true);}
       return;
     }
+    if (response.status === 403) {lockGate(); return;}
     if (!response.ok || !response.body) throw new Error('Conexão de eventos indisponível');
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -161,16 +163,32 @@ function el(tag, text, className) {
 async function api(path, body, idempotencyKey) {
   const response = await fetch('/api' + path, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: {'Content-Type': 'application/json', ...(token ? {Authorization: 'Bearer ' + token} : {}), ...(idempotencyKey ? {'Idempotency-Key': idempotencyKey} : {})},
+    headers: {'Content-Type': 'application/json', ...(token ? {Authorization: 'Bearer ' + token} : {}), ...(gate ? {'X-Gate-Token': gate} : {}), ...(idempotencyKey ? {'Idempotency-Key': idempotencyKey} : {})},
     ...(body === undefined ? {} : {body: JSON.stringify(body)}),
   }).catch(() => {throw new Error('Não foi possível completar a operação. Confira sua conexão e os dados informados.');});
   if (response.status === 401) logout();
   const data = await response.json().catch(() => null);
+  if (response.status === 403 && data?.detail?.code === 'gate_required') lockGate();
   if (!response.ok) {
     const error = new Error(typeof data?.detail === 'string' ? data.detail : 'Não foi possível completar a operação. Confira sua conexão e os dados informados.');
     error.status = response.status; throw error;
   }
   return data;
+}
+function showGate() {
+  stopEvents();
+  $('gate-panel').hidden = false;
+  $('login-panel').hidden = true;
+  $('workspace').hidden = true;
+  $('receipt').hidden = true;
+  $('gate-password').focus();
+}
+function lockGate() {
+  gate = ''; sessionStorage.removeItem('caixa-gate');
+  token = ''; sessionStorage.removeItem('caixa-token');
+  caixaUI.setUser(null);
+  showGate();
+  message('Digite a senha de acesso para continuar.', true);
 }
 function logout() {
   stopEvents();
@@ -189,7 +207,8 @@ function logout() {
   $('history-product').value = ''; $('history-quantity').value = ''; $('history-order').value = 'recent';
   $('password').value = '';
   $('workspace').hidden = true;
-  $('login-panel').hidden = false;
+  $('login-panel').hidden = !gate;
+  $('gate-panel').hidden = !!gate;
   $('receipt').hidden = true;
 }
 function render() {
@@ -391,6 +410,21 @@ window.addEventListener('focus', requestSync);
 window.addEventListener('online', () => {stopEvents(); void startEvents(); requestSync();});
 document.addEventListener('visibilitychange', () => {if (!document.hidden) requestSync();});
 document.addEventListener('focusout', () => {setTimeout(flushSync, 0);});
+$('gate-form').onsubmit = async (event) => {
+  event.preventDefault(); $('gate-button').disabled = true; message('');
+  try {
+    const response = await fetch('/api/gate', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({password: $('gate-password').value})})
+      .catch(() => {throw new Error('Não foi possível liberar o acesso. Confira sua conexão.');});
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : 'Não foi possível liberar o acesso.');
+    gate = data.gate_token; sessionStorage.setItem('caixa-gate', gate);
+    $('gate-password').value = '';
+    $('gate-panel').hidden = true; $('login-panel').hidden = false;
+    if (token) await start().catch(error => {logout(); message(error.message, true);});
+    else $('email').focus();
+  } catch (error) {message(error.message, true);}
+  finally {$('gate-button').disabled = false;}
+};
 $('login-form').onsubmit = async (event) => {
   event.preventDefault(); $('login-button').disabled = true; message('');
   try {
@@ -463,4 +497,5 @@ window.addEventListener('caixa:locale', () => {
   if (!$('market').value && $('market').options[0]) $('market').options[0].textContent = tr('Nenhum mercado cadastrado');
 });
 
-if (token) start().catch(e => {logout(); message(e.message, true);});
+if (!gate) showGate();
+else if (token) start().catch(e => {logout(); message(e.message, true);});
