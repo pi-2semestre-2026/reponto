@@ -10,7 +10,6 @@ import {
   Loader2,
   MessageSquareText,
   PackageCheck,
-  ShieldCheck,
   Package,
   Pencil,
   RefreshCw,
@@ -113,7 +112,7 @@ export function LearningPanelDialog({
             {productId && <ExplanationCard productId={productId} />}
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Metric label={t("market.learnedRate")} value={`${fmtNum(data.final_rate)}${t("market.perDay")}`} highlight />
+              <Metric label={t("market.learnedRate")} value={`~${Math.round(data.final_rate)}${t("market.perDay")}`} highlight />
               <Metric label={t("aiPanel.nSales")} value={String(data.n_sales)} />
               <Metric label={t("aiPanel.confidence")} value="" badge={data.confidence} variant={confidenceVariant} />
               <Metric label={t("aiPanel.window")} value={data.window_start && data.window_end ? `${fmtDateTime(data.window_start).slice(0, 10)} → ${fmtDateTime(data.window_end).slice(0, 10)}` : "—"} small />
@@ -124,7 +123,7 @@ export function LearningPanelDialog({
             {data.calendar && <CalendarCard calendar={data.calendar} />}
 
             {data.forecast?.source === "modelo" ? (
-              <ModelForecastCard forecast={data.forecast} formula={data.formula} />
+              <ModelForecastCard forecast={data.forecast} />
             ) : (
             <div>
               {data.forecast?.model_ready && (
@@ -252,7 +251,6 @@ function ExplanationCard({ productId }: { productId: string }) {
   const { t } = useI18n();
   const [data, setData] = useState<Explanation | null>(null);
   const [loading, setLoading] = useState(true);
-  const [showChecks, setShowChecks] = useState(false);
 
   const load = (refresh = false) => {
     setLoading(true);
@@ -294,38 +292,6 @@ function ExplanationCard({ productId }: { productId: string }) {
       ) : data ? (
         <>
           <p className={`text-[15px] leading-relaxed ${loading ? "opacity-50" : ""}`}>{data.text}</p>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Badge variant="success" className="gap-1">
-              <ShieldCheck className="h-3 w-3" />
-              {t("explain.verified").replace("{n}", String(data.checked.length))}
-            </Badge>
-            <Badge variant={data.source === "llm" ? "ai" : "secondary"}>
-              {data.source === "llm" ? t("explain.byLlm") : t("explain.byTemplate")}
-            </Badge>
-            <button className="text-xs font-semibold text-primary hover:underline" onClick={() => setShowChecks((v) => !v)}>
-              {showChecks ? t("explain.hideChecks") : t("explain.showChecks")}
-            </button>
-          </div>
-          {showChecks && (
-            <div className="mt-3 space-y-2 rounded-xl bg-card p-3 text-xs">
-              <p className="text-muted-foreground">{t("explain.howChecked")}</p>
-              <div className="flex flex-wrap gap-1.5">
-                {data.checked.map((c, i) => (
-                  <span key={i} className="rounded-lg bg-muted px-2 py-0.5 font-mono">
-                    {c.value} = {c.fact}
-                  </span>
-                ))}
-              </div>
-              {data.rejected && (
-                <div className="rounded-lg border border-amber-300/60 bg-amber-50 p-2 text-amber-900 dark:bg-amber-900/20 dark:text-amber-200">
-                  <p className="font-semibold">{t("explain.rejected")}</p>
-                  <p className="mt-1">{data.rejected.problems.join("; ")}</p>
-                  <p className="mt-1 italic opacity-80">“{data.rejected.text}”</p>
-                </div>
-              )}
-              {!data.llm_enabled && <p className="text-muted-foreground">{t("explain.noLlm")}</p>}
-            </div>
-          )}
         </>
       ) : (
         <p className="text-sm text-muted-foreground">{t("explain.error")}</p>
@@ -392,7 +358,6 @@ function WeekProfileCard({ profile }: { profile: WeekProfile }) {
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <p className="text-[11px] text-muted-foreground">{t("profile.compareNote")}</p>
         </div>
       )}
       <div className="mt-2 grid grid-cols-7 gap-1 text-center">
@@ -433,12 +398,13 @@ function CalendarCard({ calendar }: { calendar: CalendarInfo }) {
   const sourceBadge = (s: string, n: number) =>
     s === "loja" ? (
       <Badge variant="ai">{t("cal.src.store").replace("{n}", String(n))}</Badge>
+    ) : s === "personalizado" ? (
+      <Badge variant="ai">{t("cal.src.custom")}</Badge>
     ) : s === "referencia" ? (
       <Badge variant="secondary">{t("cal.src.reference")}</Badge>
     ) : (
       <Badge variant="outline">{t("cal.src.neutral")}</Badge>
     );
-  // Uma linha por data (primeira ocorrência de cada evento nas próximas semanas).
   const seen = new Set<string>();
   const next = calendar.upcoming
     .filter((u) => {
@@ -447,9 +413,6 @@ function CalendarCard({ calendar }: { calendar: CalendarInfo }) {
       return true;
     })
     .slice(0, 6);
-  const learned = Object.entries(calendar.effects)
-    .filter(([, e]) => e.n > 0)
-    .sort((a, b) => b[1].n - a[1].n);
   return (
     <div className="rounded-2xl border bg-card p-4">
       <div className="mb-1 flex flex-wrap items-center gap-2">
@@ -484,30 +447,11 @@ function CalendarCard({ calendar }: { calendar: CalendarInfo }) {
           ))}
         </ul>
       )}
-      {learned.length > 0 && (
-        <div className="mt-3 rounded-xl bg-muted/50 p-3">
-          <p className="mb-1 text-[11px] font-semibold uppercase text-muted-foreground">{t("cal.learnedTitle")}</p>
-          <ul className="space-y-1 text-xs">
-            {learned.map(([key, e]) => (
-              <li key={key} className="flex flex-wrap justify-between gap-2">
-                <span>{label(key, e.label)}</span>
-                <span className="font-mono">
-                  {t("cal.learnedRow")
-                    .replace("{obs}", e.observed != null ? pct(e.observed) : "—")
-                    .replace("{n}", String(e.n))
-                    .replace("{ref}", pct(e.reference))
-                    .replace("{eff}", pct(e.effect))}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </div>
   );
 }
 
-function ModelForecastCard({ forecast, formula }: { forecast: ForecastInfo; formula: string }) {
+function ModelForecastCard({ forecast }: { forecast: ForecastInfo }) {
   const { t } = useI18n();
   const r = (v: number | null) => fmtNum(Math.round((v ?? 0) * 10) / 10);
   return (
@@ -535,7 +479,6 @@ function ModelForecastCard({ forecast, formula }: { forecast: ForecastInfo; form
           {forecast.has_last_year ? ` ${t("forecast.lastYear")}` : ""}
           {forecast.holiday_days ? ` ${t("forecast.holiday").replace("{n}", String(forecast.holiday_days))}` : ""}
         </p>
-        <p className="rounded-xl bg-card p-3 text-center font-mono text-xs">{formula}</p>
       </div>
     </div>
   );

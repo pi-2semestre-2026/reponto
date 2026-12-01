@@ -39,8 +39,6 @@ class User(Base):
     hashed_password: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    # Collections load only on request ("select"): eager "selectin" here made every
-    # authenticated request read user -> markets -> products -> every audit log.
     markets: Mapped[list["Market"]] = relationship(
         back_populates="owner", lazy="select", cascade="all, delete-orphan", passive_deletes=True
     )
@@ -68,16 +66,35 @@ class Market(Base):
     location: Mapped[str] = mapped_column(Text, default="")
     customers_per_day: Mapped[int] = mapped_column(Integer, default=100)
     replenishment_cycle_days: Mapped[int] = mapped_column(Integer, default=7)
-    # Dia do mês em que o VR/VA dos clientes cai na conta (0 = não informado). Usado pelo
-    # calendário comercial (app/services/calendario.py).
     vr_day: Mapped[int] = mapped_column(Integer, default=0)
     cycle_unit: Mapped[str] = mapped_column(String(20), default="semanal")
+    events_seeded: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     owner: Mapped[User] = relationship(back_populates="markets", lazy="selectin")
     products: Mapped[list["Product"]] = relationship(
         back_populates="market", lazy="select", cascade="all, delete-orphan", passive_deletes=True
     )
+    events: Mapped[list["MarketEvent"]] = relationship(
+        back_populates="market", lazy="selectin", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class MarketEvent(Base):
+    """Data comemorativa cadastrada pelo lojista (aniversário da cidade, festa junina...).
+    Recorre todo ano e multiplica a venda do dia pelo efeito informado."""
+
+    __tablename__ = "market_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=gen_uuid)
+    market_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("markets.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    month: Mapped[int] = mapped_column(Integer)
+    day: Mapped[int] = mapped_column(Integer)
+    effect: Mapped[float] = mapped_column(Float, default=1.15)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    market: Mapped[Market] = relationship(back_populates="events")
 
 
 class Product(Base):

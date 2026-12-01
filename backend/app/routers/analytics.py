@@ -253,7 +253,6 @@ async def analytics(
         estimated_cost_pct=round(float(Decimal(profit_row[2] or 0) / rev_known) * 100, 1) if rev_known > 0 else None,
     )
 
-    # Estoque: valor a custo, excesso acima do máximo recomendado e rupturas.
     unit_cost = case((Product.cost > 0, Product.cost), else_=Product.price)
     inv_row = (
         await db.execute(

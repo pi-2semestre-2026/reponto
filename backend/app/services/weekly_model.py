@@ -1,29 +1,4 @@
-"""Production weekly demand model — validated in evaluation.py before it is used.
-
-What it predicts: next week's units of ONE product in ONE store, from that
-product's own weekly history (the store's own rhythm) plus what 1.729 real
-supermarket series (Favorita, datasets/favorita/) taught about trend,
-seasonality, category and holiday weeks.
-
-Formulation (count data, any volume):
-    level        = mean of the last 8 complete weeks (scale of the series)
-    sales        ~ Tweedie(mu),  log(mu) = log(level) + f(features)
-    f(features)  = LightGBM on scale-free features (lags / level, trend,
-                   variability, share of zero weeks, week of year, category,
-                   store size, national holidays in the week)
-The offset log(level) makes the model scale-free: the same trees serve a
-family that sells 60.000 units a week and a SKU that sells 3. The Tweedie
-loss treats small counts as counts — a squared loss weighted by volume
-ignored small series and lost to a 4-week moving average on them.
-
-Uncertainty (split conformal): on a held-out year the ratio actual/forecast
-is collected per volume tier; its 95th percentile q gives the upper bound
-forecast x q. Calibrated on the validation year, that bound covered ~95% of
-the weeks of the following test year in every tier (see /ml/evaluation).
-
-Everything here is pure (no database, no app settings at import time), so the
-recommender, the simulator brain and the backtest share the same code path.
-"""
+"""Modelo semanal LightGBM Tweedie com offset log(nível), treinado no backtest; limites por quantil conformal calibrado. Código puro, sem banco."""
 
 import datetime as dt
 import json
@@ -48,9 +23,6 @@ TWEEDIE_POWER = 1.3
 SERVICE_QUANTILE = 0.95
 SERVICE_LEVELS = (0.5, 0.6, 0.7, 0.8, 0.9, 0.95)
 MIN_TIER_ROWS = 300
-# Training: weeks above MAX_TRAIN_RATIO x the recent level are one-off shocks no
-# feature explains (they taught the trees absurd jumps). Production: the forecast
-# is kept within [GUARD_LOW, GUARD_HIGH] x the product's recent level.
 MAX_TRAIN_RATIO = 20.0
 GUARD_LOW = 0.25
 GUARD_HIGH = 4.0
@@ -58,7 +30,6 @@ GUARD_HIGH = 4.0
 TIER_EDGES = (5.0, 20.0, 200.0, 2000.0)
 TIER_LABELS = ("<5", "5-20", "20-200", "200-2k", ">2k")
 
-# Fixed codes: the position in this tuple is the categorical value the trees saw.
 CATEGORIES = (
     "Bebidas",
     "Carnes e Aves",
@@ -118,9 +89,6 @@ PARAMS = {
 }
 
 
-# ---------------------------------------------------------------- calendar
-
-
 def easter(year: int) -> dt.date:
     """Gregorian Easter Sunday (anonymous algorithm)."""
     a, b, c = year % 19, year // 100, year % 100
@@ -142,9 +110,9 @@ def br_national_holidays(year: int) -> frozenset:
     fixed = [(1, 1), (4, 21), (5, 1), (9, 7), (10, 12), (11, 2), (11, 15), (12, 25)]
     days = {dt.date(year, m, d) for m, d in fixed}
     if year >= 2024:
-        days.add(dt.date(year, 11, 20))  # Consciência Negra, national since 2024
+        days.add(dt.date(year, 11, 20))
     e = easter(year)
-    for offset in (-48, -47, -2, 60):  # Carnaval (seg, ter), Sexta-feira Santa, Corpus Christi
+    for offset in (-48, -47, -2, 60):
         days.add(e + dt.timedelta(days=offset))
     return frozenset(days)
 
@@ -152,9 +120,6 @@ def br_national_holidays(year: int) -> frozenset:
 def holiday_days_br(monday: dt.date) -> int:
     days = [monday + dt.timedelta(days=i) for i in range(7)]
     return sum(1 for d in days if d in br_national_holidays(d.year))
-
-
-# ---------------------------------------------------------------- features
 
 
 def category_code(name) -> float:
@@ -199,14 +164,11 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
     w["weekofyear"] = week.dt.isocalendar().week.astype(int).to_numpy()
     w["month"] = week.dt.month
     w["category"] = w["category"].map(category_code).astype(float)
-    # Promotion (Favorita only). The app records no promotions: it asks for a week
-    # without promotion after history without promotion (both 0).
     promo = w["promo"].astype(float) if "promo" in w else pd.Series(0.0, index=w.index)
     w["promo"] = promo.fillna(0.0)
     w["promo_hist"] = w["promo"].groupby(key, sort=False).shift(1).groupby(key, sort=False).transform(
         lambda s: s.rolling(LEVEL_WEEKS, min_periods=1).mean()
     ).fillna(0.0)
-    # Scale-free versions: big families have hundreds of items on promotion.
     w["promo_log"] = np.log1p(w["promo"])
     w["promo_change"] = w["promo_log"] - np.log1p(w["promo_hist"])
     return w
@@ -260,16 +222,12 @@ def conformal_quantiles(actual, forecast, level, q: float = SERVICE_QUANTILE) ->
     out = {}
     for i, label in enumerate(TIER_LABELS):
         r = ratio[tiers == i]
-        # Too few rows: borrow the NEIGHBOUR tiers (closest volume first), never the
-        # overall pool — the overall bound is driven by the noisy small series and,
-        # pushed down by the monotonic rule below, would inflate every larger tier.
         src, lo_t, hi_t = r, i, i
         while len(src) < MIN_TIER_ROWS and (lo_t > 0 or hi_t < len(TIER_LABELS) - 1):
             lo_t, hi_t = max(0, lo_t - 1), min(len(TIER_LABELS) - 1, hi_t + 1)
             src = ratio[(tiers >= lo_t) & (tiers <= hi_t)]
         levels = {str(lv): round(float(np.quantile(src, lv)), 4) for lv in SERVICE_LEVELS} if len(src) else {}
         out[label] = {"q": round(float(np.quantile(src, q)), 4) if len(src) else 2.0, "levels": levels, "n": int(len(r))}
-    # The multiplier must not grow with volume: larger series are relatively more predictable.
     for i in range(len(TIER_LABELS) - 2, -1, -1):
         hi, lo = out[TIER_LABELS[i + 1]], out[TIER_LABELS[i]]
         if lo["q"] < hi["q"]:
@@ -285,9 +243,6 @@ def conformal_quantiles(actual, forecast, level, q: float = SERVICE_QUANTILE) ->
     return out
 
 
-# ---------------------------------------------------------------- history
-
-
 def weekly_history(day_totals: dict, first_sale: dt.date, target_monday: dt.date, max_weeks: int = MAX_HISTORY_WEEKS) -> list[tuple[dt.date, float]]:
     """Complete Monday-Sunday weeks from the first full week after the first sale
     up to the week before `target_monday`, zero-filled (a week with no sale is demand 0)."""
@@ -300,9 +255,6 @@ def weekly_history(day_totals: dict, first_sale: dt.date, target_monday: dt.date
         weeks.append((monday, total))
         monday += dt.timedelta(days=7)
     return weeks
-
-
-# ---------------------------------------------------------------- production artifact
 
 
 class WeeklyModel:

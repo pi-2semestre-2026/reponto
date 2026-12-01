@@ -125,9 +125,9 @@ export function LabDemo() {
     <div className="space-y-6">
       <div className="animate-fade-in-up flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-3xl">
-          <h1 className="flex items-center gap-2 font-display text-3xl font-bold tracking-tight">
-            <FlaskConical className="h-7 w-7 text-primary" /> {t("lab.title")}
-          </h1>
+          <h2 className="flex items-center gap-2 font-display text-2xl font-bold tracking-tight">
+            <FlaskConical className="h-6 w-6 text-primary" /> {t("lab.title")}
+          </h2>
           <p className="mt-1 text-muted-foreground">{t("lab.subtitle")}</p>
         </div>
         <Button variant="press" size="lg" onClick={start} disabled={starting}>

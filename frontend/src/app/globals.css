@@ -121,6 +121,22 @@
     background-image: radial-gradient(hsl(var(--primary) / 0.13) 1.5px, transparent 1.5px);
     background-size: 24px 24px;
   }
+  .story-reveal {
+    opacity: 0;
+    transform: translateY(28px);
+    transition:
+      opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .story-reveal.is-visible {
+    opacity: 1;
+    transform: none;
+  }
+  .story-glow {
+    background-image:
+      radial-gradient(circle at 18% 22%, hsl(var(--ponto) / 0.16), transparent 42%),
+      radial-gradient(circle at 82% 68%, hsl(var(--primary) / 0.14), transparent 45%);
+  }
   .hover-lift {
     transition:
       transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
@@ -160,8 +176,6 @@
   .stagger > *:nth-child(9) { animation-delay: 0.42s; }
   .stagger > *:nth-child(10) { animation-delay: 0.47s; }
   .stagger > *:nth-child(n + 11) { animation-delay: 0.52s; }
-  /* Picotado no topo (1ª camada) + o resto do cartão visível (2ª camada).
-     Sem a 2ª camada, tudo abaixo da faixa de 16px ficava transparente. */
   .receipt-edge {
     -webkit-mask-image: radial-gradient(circle at 8px 8px, transparent 5px, black 5.5px), linear-gradient(black, black);
     -webkit-mask-size: 16px 16px, 100% calc(100% - 16px);
@@ -200,7 +214,6 @@
   background: hsl(var(--muted-foreground) / 0.5);
 }
 
-/* Barrinha do aviso de boas-vindas: encolhe da largura total até zero. */
 @keyframes toast-progress {
   from { transform: scaleX(1); }
   to { transform: scaleX(0); }
@@ -211,6 +224,5 @@
   animation-fill-mode: forwards;
 }
 @media (prefers-reduced-motion: reduce) {
-  /* Sem animação, a barrinha fica cheia e parada em vez de sumir na hora. */
   .toast-progress { animation: none !important; }
 }

@@ -139,6 +139,7 @@ class LabEngine:
             p["pattern_error"] = []
             self.products.append(p)
         self.store_history: dict[dt.date, float] = {}
+        self.days: list[dict] = []
         self.cash = {
             "ai": {"revenue": 0.0, "cost": 0.0, "cogs": 0.0, "lost_r": 0.0, "waste_r": 0.0, "stock_value_sum": 0.0},
             "noai": {"revenue": 0.0, "cost": 0.0, "cogs": 0.0, "lost_r": 0.0, "waste_r": 0.0, "stock_value_sum": 0.0},
@@ -148,7 +149,6 @@ class LabEngine:
     def current_date(self) -> dt.date:
         return self.start_date + dt.timedelta(days=self.day_index)
 
-    # ------------------------------------------------------------ reality
 
     def true_index(self, p: dict) -> list[float]:
         return normalized(p["true_pattern"])
@@ -177,7 +177,6 @@ class LabEngine:
                * math.exp(self.rng.gauss(0.0, NOISE_SIGMA)))
         return poisson(self.rng, lam)
 
-    # ------------------------------------------------------------ policies
 
     def ai_recommend(self, p: dict, date: dt.date) -> dict:
         ai = p["ai"]
@@ -194,7 +193,6 @@ class LabEngine:
             return p["base"] * p["cycle_days"] * 1.1
         return (sum(known) / len(known)) * p["cycle_days"] * NOAI_MARGIN
 
-    # ------------------------------------------------------------ loop
 
     def step(self) -> dict:
         if self.done:
@@ -202,6 +200,8 @@ class LabEngine:
         date = self.current_date
         wd = date.weekday()
         store_total = 0.0
+        total_demand = total_ai = total_noai = 0
+        total_ai_fc = total_noai_fc = 0.0
         day = {"day_index": self.day_index, "date": date.isoformat(), "weekday": wd, "products": []}
 
         for p in self.products:
@@ -262,15 +262,27 @@ class LabEngine:
                 "events": sorted(cal.events_on(date, LAB_VR_DAY)),
             }
             p["log"].append(entry)
+            total_demand += demand
+            total_ai += ai_sold
+            total_noai += noai_sold
+            total_ai_fc += ai_forecast
+            total_noai_fc += noai_forecast
             day["products"].append({"key": p["key"], "demand": demand, "ai_sold": ai_sold, "noai_sold": noai_sold})
 
+        self.days.append({
+            "day": self.day_index,
+            "demand": total_demand,
+            "ai_sold": total_ai,
+            "noai_sold": total_noai,
+            "ai_forecast": round(total_ai_fc, 1),
+            "noai_forecast": round(total_noai_fc, 1),
+        })
         self.store_history[date] = store_total
         self.day_index += 1
         if self.day_index >= self.total_days:
             self.done = True
         return day
 
-    # ------------------------------------------------------------ view
 
     @staticmethod
     def _wape(rows: list[dict], key: str) -> float | None:
@@ -291,8 +303,6 @@ class LabEngine:
             "cost": round(c["cost"], 2),
             "lost_r": round(c["lost_r"], 2),
             "waste_r": round(c["waste_r"], 2),
-            # Lucro bruto contábil: receita - custo do que foi vendido (CMV) - descarte.
-            # O estoque que sobra no fim continua sendo da loja e não conta como prejuízo.
             "gross_profit": round(c["revenue"] - c["cogs"] - c["waste_r"], 2),
             "avg_stock_value": round(c["stock_value_sum"] / days, 2),
         }
@@ -364,6 +374,7 @@ class LabEngine:
             "customers_per_day": CUSTOMERS_PER_DAY,
             "vr_day": LAB_VR_DAY,
             "products": products,
+            "days": self.days,
             "stores": {"ai": self._store_summary("ai"), "noai": self._store_summary("noai")},
             "shifts": self.shifts,
             "available_shifts": [{"kind": k, "label": v["label"]} for k, v in SHIFTS.items()],

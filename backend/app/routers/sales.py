@@ -55,7 +55,6 @@ async def create_sale(
     """
     request_hash = hashlib.sha256(json.dumps(payload.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()
     if idempotency_key is not None:
-        # Serialize concurrent retries before touching stock; committed retries reuse the receipt.
         await db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
                          {"key": f"checkout:{user.id}:{idempotency_key}"})
         existing = await db.scalar(select(Sale).where(Sale.user_id == user.id, Sale.idempotency_key == idempotency_key))
@@ -181,7 +180,6 @@ async def sale_history(
         query = query.where(Sale.sold_at >= day_bounds(date_from, date_from)[0])
     if date_to is not None:
         query = query.where(Sale.sold_at < day_bounds(date_to, date_to)[1])
-    # Match name and quantity on the same item, preserving multi-item receipts.
     if product.strip() or quantity is not None:
         item_match = select(SaleItem.id).where(SaleItem.sale_id == Sale.id)
         if product.strip():
@@ -192,7 +190,6 @@ async def sale_history(
         query = query.where(item_match.exists())
 
     total = await db.scalar(select(func.count()).select_from(query.subquery())) or 0
-    # Clamp pages after deletions or cancellations affecting filtered results.
     page = min(page, max(1, (total + page_size - 1) // page_size))
     if order.startswith("quantity_"):
         sort_value = select(func.coalesce(func.sum(SaleItem.quantity), 0)).where(SaleItem.sale_id == Sale.id).scalar_subquery()

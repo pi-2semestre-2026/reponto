@@ -1,29 +1,4 @@
-"""Recommendation engine — the heart of the system.
-
-Two forecasting paths, chosen per product:
-
-1. Weekly model (products with >= 8 complete weeks of sales): the LightGBM
-   validated in evaluation.py on 1.729 real supermarket series forecasts next
-   week from the product's own weekly history; safety stock comes from its
-   calibrated 95% upper bound (app.services.weekly_model).
-
-2. Rule (new products, or before the model is trained):
-   prior_rate    = baseline (typical SKU units/customer/day of the category)
-                   x month factor (seasonal LightGBM, per category)
-                   x customers/day
-                   (fallback: static category prior x customers/day)
-   observed_rate = exponentially-decayed weighted average over the window
-                   starting at the FIRST sale (capped to OBS_WINDOW_DAYS):
-                   sum(qty x 2^(-age/half_life)) / sum(day weights)
-   alpha         = max(0.3, n_sales_in_window / (n + 10))
-   final_rate    = alpha x observed + (1 - alpha) x prior
-
-In both paths the daily projection uses the store's own weekday profile
-(product -> store -> dataset, see forecast_math).
-
-Every recalculation writes an auditable RecommendationLog row consumed by the
-"How the AI calculated" panel. Retroactive sales respect their own sold_at date.
-"""
+"""Recomendação: modelo semanal com 8+ semanas de vendas, senão regra prior/observado/alpha. Cada recálculo grava um log auditável."""
 
 import datetime as dt
 import json
@@ -55,6 +30,7 @@ TRIGGER_LABELS = {
     "stock_adjust": "Ajuste manual de estoque",
     "product_updated": "Produto atualizado",
     "market_updated": "Configuração do mercado alterada",
+    "market_events": "Datas comemorativas alteradas",
     "recalc": "Recálculo manual",
     "import": "Importação do ERP",
     "purchase": "Compra recebida",
@@ -64,6 +40,15 @@ TRIGGER_LABELS = {
 
 def _local_date(d: dt.datetime) -> dt.date:
     return local_date(d)
+
+
+def _custom_events(market: Market) -> list[dict]:
+    """Datas comemorativas da loja no formato que o calendário consome."""
+    return [
+        {"name": e.name, "month": e.month, "day": e.day,
+         "effect": float(e.effect) if e.effect is not None else 1.0}
+        for e in (market.events or [])
+    ]
 
 
 def decay_weight(age_days: float, half_life: float) -> float:
@@ -273,8 +258,6 @@ async def compute_blend(session, product: Product, market: Market) -> dict:
 
     final_rate = alpha * observed_rate + (1 - alpha) * prior_rate
 
-    # Weekday profile: product's own (recent weeks weigh more) shrunk towards
-    # its category pattern adjusted to the store's rhythm (see forecast_math).
     size = prior_ctx["size_bucket"]
     category_index = fm.dataset_weekday_prior(rate_model, today.month, size, prior_ctx["category_name"])
     typical_index = fm.dataset_weekday_prior(rate_model, today.month, size, None)
@@ -295,8 +278,6 @@ async def compute_blend(session, product: Product, market: Market) -> dict:
 
     service = fm.service_target(prior_ctx["category_name"], cycle, float(product.price or 0), float(product.cost or 0))
 
-    # Calendário comercial: efeito de cada data aprendido nas vendas deste produto
-    # (encolhido para a referência medida no Favorita enquanto há poucas ocorrências).
     vr_day = int(getattr(market, "vr_day", 0) or 0)
     learn_start = today - dt.timedelta(days=cal.LEARN_LOOKBACK_DAYS)
     if first_sale_date is not None:
@@ -304,13 +285,14 @@ async def compute_blend(session, product: Product, market: Market) -> dict:
         learn_start = max(learn_start, first_any)
     long_totals = await product_day_totals(session, product.id, learn_start, yesterday)
     long_totals = {d: fm.uncensor(q, d in sold_out) for d, q in long_totals.items()}
-    event_effects = cal.learn_effects(long_totals, learn_start, yesterday, prior_ctx["category_name"], vr_day)
+    custom_events = _custom_events(market)
+    event_effects = cal.learn_effects(long_totals, learn_start, yesterday, prior_ctx["category_name"], vr_day, custom_events)
 
     first_local = None
     if first_sale_date is not None:
         first_local = first_sale_date if isinstance(first_sale_date, dt.date) else _local_date(first_sale_date)
     forecast = await weekly_forecast(session, product, first_local, today, prior_ctx["category_name"], size, sold_out)
-    for row in cal.upcoming(today, cycle, event_effects, vr_day):
+    for row in cal.upcoming(today, cycle, event_effects, vr_day, custom_events):
         if abs(row["effect"] - 1) >= 0.08:
             notes.append(f"{row['label']} em {dt.date.fromisoformat(row['date']).strftime('%d/%m')}: efeito de "
                          f"{row['effect']:.2f}× na venda do dia ({'aprendido nesta loja' if row['source'] == 'loja' else 'referência de mercado'})")
@@ -321,7 +303,7 @@ async def compute_blend(session, product: Product, market: Market) -> dict:
     if forecast is not None:
         forecast_source = "modelo"
         final_rate = forecast["weekly"] / 7.0
-        mults = cal.day_multipliers(today, cycle, event_effects, vr_day, model_path=True)
+        mults = cal.day_multipliers(today, cycle, event_effects, vr_day, model_path=True, custom=custom_events)
         levels = fm.model_stock_levels(final_rate, weekday_index, today, cycle, forecast, series, service["level"], mults)
         confidence = "alta" if forecast["weeks"] >= 12 else "media"
         notes.append(
@@ -330,7 +312,7 @@ async def compute_blend(session, product: Product, market: Market) -> dict:
         )
     else:
         forecast_source = "regra"
-        mults = cal.day_multipliers(today, cycle, event_effects, vr_day, model_path=False)
+        mults = cal.day_multipliers(today, cycle, event_effects, vr_day, model_path=False, custom=custom_events)
         levels = fm.stock_levels(final_rate, weekday_index, today, cycle, series, service["level"], mults)
         if levels["safety_method"] == "regra":
             notes.append(f"Menos de {fm.MIN_DAYS_FOR_ERROR} dias de histórico: margem de segurança pela regra fixa (30% do ciclo)")
@@ -354,7 +336,7 @@ async def compute_blend(session, product: Product, market: Market) -> dict:
         "today": today.isoformat(),
         "calendar": {
             "vr_day": vr_day,
-            "upcoming": cal.upcoming(today, 35, event_effects, vr_day),
+            "upcoming": cal.upcoming(today, 35, event_effects, vr_day, custom_events),
             "effects": {
                 k: {**{kk: (round(vv, 3) if isinstance(vv, float) else vv) for kk, vv in v.items()}, "label": cal.EVENTS[k][0]}
                 for k, v in event_effects.items()

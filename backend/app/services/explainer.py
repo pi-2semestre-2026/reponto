@@ -1,12 +1,4 @@
-"""Natural-language explanation of a recommendation — numbers first, words second.
-
-Every number comes from the recommender (`compute_blend`). The LLM only turns
-those numbers into a short text for the owner; it never decides anything.
-A verifier then extracts every number the LLM wrote and checks it against the
-computed facts. One unmatched number (or a missing purchase quantity) rejects
-the text, and a deterministic template — consistent by construction — is shown
-instead. The response says which of the two was used and what was checked.
-"""
+"""Explicação em PT-BR: os números vêm do recomendador e o LLM só redige. Um verificador rejeita todo texto com número que não bate com o cálculo."""
 
 import datetime as dt
 import logging
@@ -27,6 +19,7 @@ CACHE_MAX = 512
 _cache: dict[tuple, dict] = {}
 
 FORBIDDEN_JARGON = ("alpha", "alfa", "prior", "blend", "lightgbm", "taxa observada")
+GENDERED_ADDRESS = re.compile(r"\b(?:o|a)\s+senhor(?:a)?\b|\bsr[a]?\.", re.IGNORECASE)
 
 
 def fmt(value: float, places: int = 1) -> str:
@@ -49,7 +42,7 @@ def unit_label(unit: str | None) -> str:
 
 WEEKDAY_PLURAL = fm.WEEKDAY_PLURAL
 MIN_PEAK_PCT = 10
-STRONG_DAY_PCT = 15  # dias com venda pelo menos 15% acima da média do dia entram em "dias fortes"
+STRONG_DAY_PCT = 15
 
 
 def join_pt(items: list[str]) -> str:
@@ -224,9 +217,6 @@ def template_text(f: dict) -> str:
         parts.append(f"A estimativa segue principalmente as {n} vendas da sua loja ({f['peso_vendas_loja_pct']}% do peso).")
     return " ".join(parts)
 
-
-# ---------------------------------------------------------------- verification
-
 NUMBER_RE = re.compile(r"(?<![\w])\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?")
 
 
@@ -256,9 +246,7 @@ def match_fact(value: float, facts: dict) -> str | None:
 
 def verify(text: str, facts: dict) -> dict:
     checked, unmatched, values = [], [], []
-    # Numbers that belong to the product name ("Água 500ml", "Arroz 5kg") are not claims.
     name_numbers = {v for _, v in extract_numbers(f"{facts['produto']} {facts.get('categoria') or ''}")}
-    # Dia do mês e o "5º" do salário não são afirmações numéricas a conferir.
     if facts.get("data_dia"):
         name_numbers |= {float(facts["data_dia"]), 5.0, 20.0}
     for raw, value in extract_numbers(text):
@@ -291,10 +279,9 @@ def verify(text: str, facts: dict) -> dict:
     jargon = [w for w in FORBIDDEN_JARGON if w in lowered]
     if jargon:
         problems.append(f"usou jargão técnico ({', '.join(jargon)})")
+    if GENDERED_ADDRESS.search(text):
+        problems.append("tratou o leitor por senhor/senhora; use tratamento neutro")
     return {"ok": not problems, "checked": checked, "problems": problems}
-
-
-# ---------------------------------------------------------------- LLM
 
 
 def facts_for_prompt(f: dict) -> str:
@@ -359,6 +346,8 @@ SYSTEM_PROMPT = (
     "As porcentagens são em relação à média do dia (não 'dos outros dias').\n"
     "- Diga de onde vem a estimativa: vendas da própria loja e padrão de mercados parecidos (ou o modelo treinado, se for o caso).\n"
     "- 3 ou 4 frases curtas, tom direto e respeitoso, sem listas e sem markdown.\n"
+    "- Trate o leitor de forma neutra: 'você' ou fale do produto e da loja. Nunca 'senhor', 'senhora', 'Sr.', 'Sra.', "
+    "'amigo' ou qualquer forma que suponha gênero ou idade.\n"
     "- Não use as palavras alpha, prior, blend, LightGBM ou 'taxa observada'."
 )
 
@@ -380,7 +369,6 @@ async def llm_text(facts: dict, feedback: list[str] | None = None) -> str | None
             max_tokens=1200,
             timeout=25,
             max_retries=1,
-            # Writing a short text needs no hidden reasoning: off cuts ~20 s to ~3 s.
             extra_body={"reasoning": {"enabled": False}},
         )
         human = facts_for_prompt(facts)
@@ -407,7 +395,6 @@ async def explain(session, product, market, last_log_id: int | None, refresh: bo
     if candidate:
         check = verify(candidate, facts)
         if not check["ok"]:
-            # One corrective retry: tell the model what the check refused.
             retry = await llm_text(facts, feedback=check["problems"])
             if retry:
                 retry_check = verify(retry, facts)
@@ -431,8 +418,6 @@ async def explain(session, product, market, last_log_id: int | None, refresh: bo
     result["facts"] = facts
     result["llm_enabled"] = bool(settings.OPENROUTER_API_KEY)
     result["elapsed_ms"] = round((time.perf_counter() - started) * 1000)
-    # The LLM was expected but did not answer (network, provider down): show the
-    # template now, but do not keep it, so the next opening tries the LLM again.
     if result["llm_enabled"] and not candidate:
         return result
     if len(_cache) >= CACHE_MAX:

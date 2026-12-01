@@ -22,7 +22,7 @@ const mono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: "REPONTO — Seu mercado, sempre no ponto",
   description:
-    "Gestão de estoque com IA para mercados de bairro: a IA aprende com suas vendas e recomenda quanto comprar por ciclo de reposição.",
+    "Gestão de estoque para mercados de bairro: aprende com suas vendas e recomenda quanto comprar por ciclo de reposição.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

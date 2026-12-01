@@ -7,6 +7,7 @@ import type {
   ImportResult,
   LearningPanel,
   Market,
+  MarketEvent,
   Product,
   PurchaseList,
   Sale,
@@ -31,11 +32,10 @@ function token(): string | null {
   return sessionStorage.getItem("reponto_token");
 }
 
-// O login vale enquanto a aba estiver aberta (igual ao caixa): fechou, pede de novo.
 export function setToken(t: string | null) {
   if (t) sessionStorage.setItem("reponto_token", t);
   else sessionStorage.removeItem("reponto_token");
-  localStorage.removeItem("reponto_token"); // limpa o login salvo pela versão antiga
+  localStorage.removeItem("reponto_token");
 }
 
 async function request<T>(method: string, path: string, body?: unknown, params?: Record<string, string | undefined>): Promise<T> {
@@ -63,7 +63,6 @@ async function request<T>(method: string, path: string, body?: unknown, params?:
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const detail = (data as { detail?: unknown }).detail;
-    // 401 em rota protegida = sessão encerrada. Em /auth/* é só senha errada: a tela de login trata.
     if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/")) {
       setToken(null);
       window.location.href = "/login";
@@ -93,6 +92,14 @@ export const api = {
   markets: () => api.get<Market[]>("/markets"),
   createMarket: (body: Omit<Market, "id" | "created_at">) => api.post<Market>("/markets", body),
   updateMarket: (id: string, body: Omit<Market, "id" | "created_at">) => api.patch<Market>(`/markets/${id}`, body),
+  marketEvents: (marketId: string) => api.get<MarketEvent[]>(`/markets/${marketId}/events`),
+  createMarketEvent: (marketId: string, body: { name: string; month: number; day: number; effect: number }) =>
+    api.post<MarketEvent>(`/markets/${marketId}/events`, body),
+  updateMarketEvent: (marketId: string, eventId: string, body: { name: string; month: number; day: number; effect: number }) =>
+    api.patch<MarketEvent>(`/markets/${marketId}/events/${eventId}`, body),
+  marketEventSuggestions: (marketId: string) =>
+    api.get<Record<string, { effect: number; n: number } | null>>(`/markets/${marketId}/event-suggestions`),
+  deleteMarketEvent: (marketId: string, eventId: string) => api.delete<void>(`/markets/${marketId}/events/${eventId}`),
   deleteMarket: (id: string) => api.delete<void>(`/markets/${id}`),
 
   products: (marketId: string) => api.get<Product[]>(`/markets/${marketId}/products`),
