@@ -1,13 +1,7 @@
-"""Seed categories (PT-BR) for categorization.
+"""Categorias seed e baseline de vendas por cliente/dia. O dataset só dá a sazonalidade; o nível absoluto é calibrado aqui.
 
-`baseline_rate` = expected sales pace of a TYPICAL SKU of the category in a
-physical mercado, in units per customer per day. The public dataset (a
-marketplace) only informs the SEASONAL shape (month/weekday/size index via
-LightGBM); the absolute level comes from these calibrated baselines — a
-marketplace basket is not a supermarket basket.
-
-The mapping of dataset families (EN or PT) to these categories lives with
-each dataset adapter in app/services/datasets.py.
+shortcut: os baseline_rate são estimativas do time (ordem de grandeza por categoria, somando ~2 un/cliente/dia), não
+calibradas em venda real de PDV; trocar por unidades/categoria ÷ clientes/dia de um mercado piloto quando houver um.
 """
 
 SEED_CATEGORIES: list[dict] = [

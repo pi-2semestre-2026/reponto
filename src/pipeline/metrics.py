@@ -1,8 +1,6 @@
 """Forecast error metrics.
 
-Error convention: e = y - yhat (actual minus forecast). WAPE and bias use the
-same definitions as the app simulator (backend/simulator/metrics.py,
-`_aggregate`), so numbers from the pipeline and from the app are comparable.
+Error convention: e = y - yhat (actual minus forecast).
 
 All functions expect aligned arrays without NaN; the caller drops weeks that
 have no forecast. Percent metrics are returned in percent (10.0 means 10%).

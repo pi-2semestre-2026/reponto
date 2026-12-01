@@ -71,7 +71,6 @@ export default function PurchaseListPage() {
     }
   };
 
-  // CSV no padrão do Excel brasileiro: ";" como separador, vírgula decimal e BOM UTF-8.
   const downloadCsv = () => {
     if (!data || chosen.length === 0) return;
     const num = (v: number) => String(Math.round(v * 100) / 100).replace(".", ",");
@@ -256,10 +255,10 @@ function Row({
         {fmtNum(item.stock)} <span className="text-xs text-muted-foreground">/ {t("dash.minShort")} {fmtNum(Math.round(item.min_stock))}</span>
       </TableCell>
       <TableCell className="text-right font-mono text-sm">
-        {item.coverage_days === null ? "—" : `${fmtNum(item.coverage_days)} ${t("market.days")}`}
+        {item.coverage_days === null ? "—" : `~${Math.round(item.coverage_days)} ${Math.round(item.coverage_days) === 1 ? t("market.day") : t("market.days")}`}
       </TableCell>
       <TableCell className="text-right font-mono text-sm">
-        {fmtNum(Math.round(item.daily_rate * 10) / 10)}
+        ~{Math.round(item.daily_rate)}
         <span className="text-xs text-muted-foreground">{t("market.perDay")}</span>
       </TableCell>
       <TableCell className="text-right">

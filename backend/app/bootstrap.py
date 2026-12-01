@@ -1,9 +1,4 @@
-"""Boot sequence: create tables, seed categories, ingest dataset once, ensure model.
-
-Idempotent and safe to run on every restart: ingestion is skipped when the
-aggregate table is already populated and the model is loaded from its volume
-instead of being retrained.
-"""
+"""Boot idempotente: cria tabelas, semeia categorias, ingere o dataset uma vez e garante os modelos."""
 
 import logging
 
@@ -36,14 +31,14 @@ async def seed_categories() -> None:
             logger.info("seeded %d categories", created)
 
 
-# create_all never alters existing tables: columns added after the first deploy
-# are applied here (idempotent, Postgres ADD COLUMN IF NOT EXISTS).
 COLUMN_PATCHES = (
     "ALTER TABLE sales ADD COLUMN IF NOT EXISTS idempotency_key UUID",
     "ALTER TABLE sales ADD COLUMN IF NOT EXISTS request_hash VARCHAR(64)",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_sales_user_idempotency ON sales (user_id, idempotency_key)",
     "ALTER TABLE products ADD COLUMN IF NOT EXISTS sku VARCHAR(60)",
     "ALTER TABLE markets ADD COLUMN IF NOT EXISTS vr_day INTEGER DEFAULT 0",
+    "ALTER TABLE markets ADD COLUMN IF NOT EXISTS events_seeded BOOLEAN NOT NULL DEFAULT FALSE",
+    "UPDATE market_events SET effect = 0 WHERE effect = 0.02",
     "ALTER TABLE products ADD COLUMN IF NOT EXISTS cost NUMERIC(12, 2) DEFAULT 0",
     """DO $$ BEGIN
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'sale_items' AND column_name = 'unit_cost') THEN
@@ -74,6 +69,24 @@ async def create_tables() -> None:
 
         await install_triggers(conn)
     logger.info("tables ensured")
+
+
+async def seed_market_events() -> None:
+    """Cria as datas comemorativas padrão dos mercados que ainda não as receberam."""
+    from app.models import Market, MarketEvent
+    from app.services.calendario import default_events
+    from app.services.clock import today_local
+
+    async with SessionLocal() as session:
+        result = await session.execute(select(Market).where(Market.events_seeded.is_(False)))
+        markets = result.scalars().all()
+        for market in markets:
+            for e in default_events(today_local().year):
+                session.add(MarketEvent(market_id=market.id, **e))
+            market.events_seeded = True
+        if markets:
+            await session.commit()
+            logger.info("seeded default commemorative dates for %d market(s)", len(markets))
 
 
 async def prepare_data() -> None:
@@ -123,6 +136,8 @@ async def prepare_data() -> None:
 
     if not weekly_model.load():
         logger.info("weekly model not trained yet — the backtest trains it in the background; rule-based forecast until then")
+
+    await seed_market_events()
 
     from app.services.categorizer import recover_stale_products
 

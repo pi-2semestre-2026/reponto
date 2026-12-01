@@ -32,7 +32,7 @@ DEST = Path(__file__).resolve().parents[1] / "data" / "raw" / "favorita_itens"
 def main() -> None:
     try:
         path = Path(kagglehub.competition_download(COMPETITION))
-    except Exception as e:  # credenciais ausentes ou regras não aceitas
+    except Exception as e:
         sys.exit(
             f"Falha no download: {e}\n"
             "Confira: (1) regras da competição aceitas no site; "

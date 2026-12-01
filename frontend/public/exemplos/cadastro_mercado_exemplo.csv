@@ -1,0 +1,14 @@
+Código;Descrição;Un;Preço Venda;Preço Custo;Estoque Atual;Grupo
+PAO;Pão Francês;UN;0,90;0,45;360,0;Padaria
+LEITE;Leite Integral 1L;UN;5,49;4,30;273,0;Laticínios e Ovos
+CERVEJA;Cerveja Lata 350ml;UN;3,99;2,80;126,0;Bebidas
+REFRI;Refrigerante 2L;UN;8,99;6,20;231,0;Bebidas
+ARROZ;Arroz Tipo 1 5kg;UN;28,90;24,00;135,0;Mercearia
+FEIJAO;Feijão Carioca 1kg;UN;8,49;6,50;180,0;Mercearia
+OLEO;Óleo de Soja 900ml;UN;7,99;6,20;202,5;Mercearia
+ACUCAR;Açúcar Refinado 1kg;UN;4,49;3,40;157,5;Mercearia
+BANANA;Banana Prata (kg);UN;6,99;4,50;153,0;Hortifrúti
+TOMATE;Tomate (kg);UN;8,99;6,00;94,5;Hortifrúti
+FRANGO;Frango Inteiro (kg);UN;19,90;15,50;51,0;Carnes e Aves
+SABAO;Sabão em Pó 1kg;UN;15,90;12,50;180,0;Limpeza
+PAPEL;Papel Higiênico 12un;UN;22,90;18,00;225,0;Higiene e Beleza

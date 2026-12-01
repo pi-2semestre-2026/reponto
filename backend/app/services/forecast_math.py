@@ -1,43 +1,4 @@
-"""Pure demand math shared by the recommender, the simulator brain and the lab.
-
-1. Weekday profile (the store's own rhythm — "cerveja vende pouco na terça e
-   muito no sábado"). For every product we measure how its sales on each
-   weekday compare with its daily average, using the store's own history with
-   RECENT WEEKS WEIGHING MORE (half-life PROFILE_HALF_LIFE_DAYS), so a change
-   in habits ("jogo toda quarta") is picked up in a few weeks. Few observations
-   are unreliable, so the estimate is shrunk towards a prior:
-
-       index_w = (n_w * own_w + k * prior_w) / (n_w + k),   mean(index) = 1
-
-   with n_w the (decay-weighted) number of weeks seen for weekday w. The prior
-   is the product's CATEGORY pattern (learned from real supermarket data)
-   adjusted to the store's own rhythm (store / typical store), so a beer starts
-   from "beverages peak at the weekend" and a store closed on Sundays starts
-   with no Sunday sales. Chosen on Favorita (scripts/experimentos/
-   perfil_dia_semana.py): on the test year it cuts the daily error by 45%
-   versus "same every day" and 27% versus a single pattern for everyone.
-
-2. Service level. Products that spoil before the next delivery (bread, fruit)
-   follow the newsvendor rule: the right chance of not running out is
-   Cu / (Cu + Co), where a loaf too many costs its purchase cost (thrown away,
-   Co) and a loaf too few costs the margin plus the risk of losing the
-   customer (Cu = margin + GOODWILL_SHARE x price). Everything else aims at 95%.
-
-3. Safety stock from the forecast error, sized for the cycle:
-     - rule path:  z(level) x sigma_daily x sqrt(cycle)
-     - model path: the weekly model's calibrated quantile, split into a level
-       error (same direction all week, grows with cycle/7) and daily noise
-       (independent, grows with sqrt(cycle)), so daily restocking is not
-       oversized and monthly restocking is not undersized.
-
-4. Censored demand. On a day the product SOLD OUT, the recorded sales are
-   only what was on the shelf, not what customers wanted. Learning from them
-   as if they were demand pulls the forecast down, the next order is smaller,
-   it sells out again — a spiral. Those days are "unconstrained": the system
-   assumes demand was STOCKOUT_UPLIFT above the recorded sales.
-
-Stock levels follow an order-up-to policy over the next `cycle` days.
-"""
+"""Matemática de demanda usada pelo recomendador: perfil por dia da semana, nível de serviço para perecíveis, margem por ciclo e demanda censurada em rupturas."""
 
 import datetime as dt
 import math
@@ -71,8 +32,6 @@ def uncensor(qty: float, sold_out: bool) -> float:
     """Demand estimate for one day: recorded sales, or more if the shelf ran empty."""
     return qty * (1.0 + STOCKOUT_UPLIFT) + 1.0 if sold_out and qty > 0 else qty
 
-# Typical shelf life (days) of perishable categories. A product spoils before the
-# next delivery when shelf life <= replenishment cycle.
 SHELF_LIFE_DAYS = {
     "Padaria": 1,
     "Peixes e Frutos do Mar": 2,
@@ -135,9 +94,6 @@ def partial_sum(values: list[float], length: float) -> float:
     if frac > 0 and full < len(values):
         total += frac * values[full]
     return total
-
-
-# ---------------------------------------------------------------- service level
 
 
 def service_target(category: str | None, cycle: int, price: float | None, cost: float | None) -> dict:
@@ -252,9 +208,6 @@ def model_stock_levels(rate: float, index: list[float], today: dt.date, cycle: i
         "recommended_quantity": max(0.0, cycle_demand + safety),
         "max_stock": MAX_MULT * cycle_demand + max(0.0, safety),
     }
-
-
-# ---------------------------------------------------------------- dataset shapes
 
 
 def dataset_weekday_prior(model, month: int, size_bucket: int, category: str | None = None) -> list[float]:

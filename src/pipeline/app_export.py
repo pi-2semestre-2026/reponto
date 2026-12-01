@@ -26,7 +26,6 @@ from pipeline.weekly import SERIES_KEYS, to_weekly
 EXPORT_DIR = ROOT_DIR / "datasets" / "favorita"
 ALL_CATEGORIES = "__all__"
 
-# Favorita family -> app category (backend/app/services/seed_data.py).
 FAMILY_TO_CATEGORY = {
     "AUTOMOTIVE": "Diversos",
     "BABY CARE": "Pet e Bebê",
@@ -63,17 +62,11 @@ FAMILY_TO_CATEGORY = {
     "SEAFOOD": "Peixes e Frutos do Mar",
 }
 
-# One-off shocks that must not shape a "typical" month x weekday pattern.
-# Registration gaps: a run of >= GAP_WEEKS zero weeks inside a series that normally
-# sells >= GAP_MIN_MEDIAN units/week is a recording failure, not zero demand
-# (PRODUCE has many). The series is split there: lags never cross a gap.
 GAP_WEEKS = 3
 GAP_MIN_MEDIAN = 20.0
 
 EXCLUDED_DAYS = pd.to_datetime(["2013-01-01", "2014-01-01", "2015-01-01", "2016-01-01", "2017-01-01"])
 EARTHQUAKE = (pd.Timestamp("2016-04-16"), pd.Timestamp("2016-05-15"))
-# Weeks (Monday labels) whose sales the earthquake distorted: kept in the file (they are
-# history for the lags) but flagged `shock` so they are never used as training targets.
 SHOCK_WEEKS = (pd.Timestamp("2016-04-11"), pd.Timestamp("2016-05-09"))
 
 
@@ -112,7 +105,6 @@ def split_at_gaps(weekly: pd.DataFrame) -> pd.DataFrame:
         if gap.any():
             GAP_WEEKS_FOUND.extend((k, w) for k, w in zip(s.loc[gap, "store_nbr"].astype(str) + "|" + s.loc[gap, "family"], s.loc[gap, "week_start"]))
     res = pd.concat(out, ignore_index=True)
-    # renumber segments 0..n per series
     res["segment"] = res.groupby(SERIES_KEYS)["segment"].rank(method="dense").astype(int) - 1
     return res
 
@@ -123,10 +115,6 @@ def weekly_export(daily: pd.DataFrame, holidays: pd.DataFrame, sizes: pd.Series)
     born = weekly[weekly["sales"] > 0].groupby(SERIES_KEYS)["week_start"].min().rename("born")
     weekly = weekly.merge(born, on=SERIES_KEYS)
     weekly = weekly[weekly["week_start"] >= weekly["born"]].drop(columns=["born"])
-    # Promotion intensity: items of the family on promotion, per day of the week.
-    # The app has no promotion field, so in production the model is asked for a
-    # week WITHOUT promotion: it learns how much promotions inflate sales and
-    # forecasts the normal-week demand instead of chasing past promo spikes.
     weekly["promo"] = (weekly["onpromotion"] / weekly["n_days"]).round(3)
     weekly = weekly.drop(columns=["onpromotion", "n_days"])
     weekly = split_at_gaps(weekly)
@@ -161,7 +149,7 @@ def daily_profile(daily: pd.DataFrame, sizes: pd.Series) -> pd.DataFrame:
     )
     df = df[(df["trend"] > 0) & ~df["date"].isin(EXCLUDED_DAYS)]
     df = df[~df["date"].between(*EARTHQUAKE)]
-    if GAP_WEEKS_FOUND:  # registration gaps found by weekly_export: not demand, not seasonality
+    if GAP_WEEKS_FOUND:
         gaps = pd.DataFrame(GAP_WEEKS_FOUND, columns=["sid", "week_start"]).assign(gap=True)
         df["sid"] = df["store_nbr"].astype(str) + "|" + df["family"]
         df["week_start"] = df["date"] - pd.to_timedelta(df["date"].dt.weekday, unit="D")

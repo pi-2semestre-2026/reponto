@@ -33,17 +33,13 @@ from datetime import date, datetime, timedelta, timezone
 
 APP_TZ = timezone(timedelta(hours=-3))
 
-# Fator por dia da semana (seg=0 ... dom=6)
 WEEKDAY_FACTOR = [0.85, 0.85, 0.95, 1.0, 1.15, 1.35, 0.9]
 
-# Ritmo próprio de alguns produtos (multiplica o fator da loja), para a banca ver a IA aprender:
-# cerveja vende pouco na terça e muito de sexta a domingo; pão é estável, um pouco mais no domingo.
 PRODUCT_WEEKDAY = {
     "Cerveja Lata 350ml": [0.80, 0.50, 0.70, 0.90, 1.35, 1.95, 1.60],
     "Pão Francês": [1.10, 1.05, 1.00, 1.00, 0.95, 0.90, 1.30],
 }
 
-# Efeito das datas comerciais na venda (a "realidade" da demo; a IA não conhece estes números).
 EVENT_FACTOR = {"salario": 1.25, "vale": 1.20, "vespera_feriado": 1.15, "feriado": 0.85}
 PRODUCT_EVENT_FACTOR = {
     "Cerveja Lata 350ml": {"salario": 1.40, "feriado": 1.60, "vespera_feriado": 1.30},
@@ -52,7 +48,6 @@ PRODUCT_EVENT_FACTOR = {
 }
 
 
-# Custo de compra como fração do preço de venda (margem típica de mercado de bairro).
 COST_RATIO = {"Pão Francês": 0.45, "Pão de Forma 500g": 0.62, "Banana Prata (kg)": 0.55, "Tomate (kg)": 0.55,
               "Carne Moída (kg)": 0.70, "Frango Inteiro Congelado (kg)": 0.72, "Linguiça Toscana (kg)": 0.68,
               "Cerveja Lata 350ml": 0.68, "Refrigerante Guaraná 2L": 0.70, "Água Mineral 1,5L": 0.55}
@@ -117,7 +112,6 @@ def event_factor(name, events):
     return f
 
 
-# (nome, preço, unidades vendidas por dia em média, unidades por compra (mín, máx), dias de estoque no fim)
 MARKETS = [
     {
         "name": "Mercadinho Dona Maria",
@@ -236,8 +230,7 @@ def plan_sales(spec, days, rng):
     for offset in range(days, -1, -1):
         day = today - timedelta(days=offset)
         wf = WEEKDAY_FACTOR[day.weekday()]
-        trend = 0.9 + 0.2 * (1 - offset / max(days, 1))  # cresce ~20% no período
-        # hoje: só as horas que já passaram
+        trend = 0.9 + 0.2 * (1 - offset / max(days, 1))
         open_h, close_h = 7, 21
         if offset == 0:
             close_h = min(close_h, now.hour)
@@ -319,7 +312,6 @@ def populate_market(api, token, spec, days, seed, log):
         if i % 200 == 0 or i == len(tickets):
             log(f"[{spec['name']}] {i}/{len(tickets)} vendas")
 
-    # Duas vendas canceladas, para mostrar o estorno
     for sid in rng.sample(sale_ids[-50:], 2):
         request(api, "POST", f"/sales/{sid}/cancel", token)
     log(f"[{spec['name']}] pronto: {len(tickets)} vendas (2 canceladas)")

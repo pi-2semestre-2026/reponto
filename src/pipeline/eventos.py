@@ -39,7 +39,7 @@ from pipeline.data import load_holidays, load_train
 VAL_START = pd.Timestamp("2015-08-17")
 TEST_START = pd.Timestamp("2016-08-15")
 ALL = "__all__"
-MIN_OCCURRENCES = 2  # datas anuais de um dia (Natal, Ano Novo) têm 2 ocorrências no treino
+MIN_OCCURRENCES = 2
 
 
 def event_days(holidays: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp) -> dict[str, set]:
