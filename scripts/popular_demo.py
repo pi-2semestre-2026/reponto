@@ -23,6 +23,7 @@ Só depende da stdlib. Rodar de novo com o mesmo e-mail pula os mercados que já
 import argparse
 import json
 import math
+import os
 import random
 import sys
 import threading
@@ -32,6 +33,9 @@ import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
 APP_TZ = timezone(timedelta(hours=-3))
+
+# Token da portaria (senha única de acesso), preenchido em main() via POST /gate.
+GATE_TOKEN = ""
 
 WEEKDAY_FACTOR = [0.85, 0.85, 0.95, 1.0, 1.15, 1.35, 0.9]
 
@@ -171,6 +175,8 @@ def parse_args():
     p.add_argument("--api", default="http://localhost:8000")
     p.add_argument("--email", default="demo@reponto.com.br")
     p.add_argument("--password", default="reponto123")
+    p.add_argument("--gate", default=os.environ.get("ACCESS_PASSWORD", ""),
+                   help="senha de acesso ao site (default: variável ACCESS_PASSWORD)")
     p.add_argument("--name", default="Conta Demonstração")
     p.add_argument("--days", type=int, default=91, help="dias de histórico de vendas (>= 63 para o modelo semanal assumir)")
     p.add_argument("--seed", type=int, default=2026)
@@ -181,7 +187,11 @@ def request(api, method, path, token=None, body=None, retries=3):
     req = urllib.request.Request(
         api + path,
         data=json.dumps(body).encode() if body is not None else None,
-        headers={"Content-Type": "application/json", **({"Authorization": f"Bearer {token}"} if token else {})},
+        headers={
+            "Content-Type": "application/json",
+            **({"Authorization": f"Bearer {token}"} if token else {}),
+            **({"X-Gate-Token": GATE_TOKEN} if GATE_TOKEN else {}),
+        },
         method=method,
     )
     for attempt in range(retries):
@@ -195,6 +205,18 @@ def request(api, method, path, token=None, body=None, retries=3):
                 time.sleep(1)
                 continue
             raise RuntimeError(f"ERRO {e.code} em {method} {path}: {detail}")
+
+
+def get_gate_token(api, password):
+    """Troca a senha de acesso pelo token da portaria (vazio se a portaria está desligada)."""
+    if not password:
+        return ""
+    try:
+        return request(api, "POST", "/gate", body={"password": password})["gate_token"]
+    except RuntimeError as e:
+        if "ERRO 409" in str(e):
+            return ""
+        raise
 
 
 def get_token(api, args):
@@ -320,6 +342,8 @@ def populate_market(api, token, spec, days, seed, log):
 def main():
     args = parse_args()
     api = args.api.rstrip("/")
+    global GATE_TOKEN
+    GATE_TOKEN = get_gate_token(api, args.gate)
     token = get_token(api, args)
     lock = threading.Lock()
 
