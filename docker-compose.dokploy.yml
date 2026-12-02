@@ -34,6 +34,7 @@ services:
       GATE_SECRET: ${GATE_SECRET:-reponto-gate-secret-dev-only-change-me}
     volumes:
       - ./datasets:/datasets:ro
+      - ./scripts:/scripts:ro
       - ml_data:/app/ml_data
     expose:
       - "8000"
