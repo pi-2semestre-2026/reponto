@@ -2,9 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { GATE_COOKIE, GATE_MAX_AGE_SECONDS, verifyGateToken } from "@/lib/gate-jwt";
 
-// Recebe o token emitido pelo backend (POST /gate) e grava o cookie que o
-// middleware usa para liberar as páginas. O token só é gravado se a assinatura
-// e a validade conferirem — a rota não aceita "token" inventado.
 const GATE_SECRET = process.env.GATE_SECRET ?? "";
 
 export async function POST(request: NextRequest) {
@@ -23,11 +20,5 @@ export async function POST(request: NextRequest) {
     httpOnly: false,
     secure: request.nextUrl.protocol === "https:",
   });
-  return response;
-}
-
-export async function DELETE() {
-  const response = NextResponse.json({ ok: true });
-  response.cookies.set(GATE_COOKIE, "", { path: "/", maxAge: 0 });
   return response;
 }

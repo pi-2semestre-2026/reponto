@@ -1,7 +1,5 @@
 import { GateForm } from "@/components/gate-form";
 
-// A portaria decide se libera as páginas; esta página precisa ser renderizada
-// a cada visita para respeitar o ?next=.
 export const dynamic = "force-dynamic";
 
 function safeNext(value: string | string[] | undefined): string {

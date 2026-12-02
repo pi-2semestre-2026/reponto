@@ -1,9 +1,3 @@
-// Verificação do token da portaria (senha única de acesso).
-//
-// O backend assina um JWT HS256 em POST /gate; aqui só verificamos a assinatura
-// e a validade, usando Web Crypto (funciona tanto no middleware/edge quanto no
-// runtime Node). O segredo vem de GATE_SECRET, que também é usado no backend.
-
 export const GATE_COOKIE = "reponto_gate";
 export const GATE_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
 
@@ -33,7 +27,6 @@ export async function verifyGateToken(token: string, secret: string): Promise<bo
   const headerJson = decodeJson(header);
   const payloadJson = decodeJson(payload);
   if (!headerJson || !payloadJson) return false;
-  // Só aceitamos HS256: nada de alg=none nem troca de algoritmo.
   if (headerJson.alg !== "HS256") return false;
   if (payloadJson.gate !== 1) return false;
   const expiresAt = typeof payloadJson.exp === "number" ? payloadJson.exp : 0;

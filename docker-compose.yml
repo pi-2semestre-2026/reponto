@@ -61,7 +61,6 @@ services:
     # Caixa de mercado (PDV simulado). Fala com o backend pelo proxy /api/ do Nginx.
     build: ./caixa
     environment:
-      # Atalho /reponto do caixa: por padrão volta ao frontend no mesmo host/porta.
       FRONTEND_REDIRECT: ${FRONTEND_REDIRECT:-http://$$host:${FRONTEND_PORT:-3000}/dashboard}
     ports:
       - "${CAIXA_PORT:-3301}:80"

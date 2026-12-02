@@ -9,8 +9,6 @@ from app.gate import create_gate_token, gate_enabled, password_matches
 
 router = APIRouter(prefix="/gate", tags=["gate"])
 
-# Freio simples contra força bruta: 5 erros por IP em 5 minutos.
-# Fica em memória de propósito (uma instância do uvicorn, processo único).
 _WINDOW_SECONDS = 300.0
 _MAX_FAILURES = 5
 _MAX_TRACKED_IPS = 10_000
@@ -18,8 +16,6 @@ _failures: dict[str, deque[float]] = defaultdict(deque)
 
 
 def _client_key(request: Request) -> str:
-    # Atrás do Traefik/nginx o IP real vem no X-Forwarded-For. Ele é falsificável,
-    # mas o limite é só um atraso extra — a comparação de senha continua forte.
     forwarded = request.headers.get("x-forwarded-for", "")
     if forwarded:
         return forwarded.split(",")[0].strip() or "?"
@@ -61,7 +57,6 @@ async def unlock(payload: GateIn, request: Request):
         )
     if not password_matches(payload.password):
         _register_failure(key)
-        # Atraso fixo: encarece o teste de senhas em massa.
         await asyncio.sleep(0.25)
         raise HTTPException(status_code=401, detail="Senha incorreta.")
     _failures.pop(key, None)

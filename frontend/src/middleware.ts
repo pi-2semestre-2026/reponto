@@ -2,9 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { GATE_COOKIE, verifyGateToken } from "@/lib/gate-jwt";
 
-// Portaria do site: sem cookie de acesso válido, nenhuma página é entregue.
-// A senha é conferida pelo backend (POST /gate); o cookie guarda o token
-// assinado por ele — o middleware só valida a assinatura e a validade.
 const GATE_SECRET = process.env.GATE_SECRET ?? "";
 const GATE_ENABLED = (process.env.ACCESS_PASSWORD ?? "") !== "";
 
@@ -16,7 +13,6 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Só aceita caminhos internos no ?next= (evita open redirect).
   const target = `${request.nextUrl.pathname}${request.nextUrl.search}`;
   const url = request.nextUrl.clone();
   url.pathname = "/senha";

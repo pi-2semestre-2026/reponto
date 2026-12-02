@@ -1,5 +1,5 @@
 import { API_URL, setToken } from "./api";
-import { gateToken } from "./gate-token";
+import { gateToken, clearGateToken } from "./gate-token";
 import { getToken } from "./token";
 
 export function subscribeEvents(onChange: () => Promise<void>) {
@@ -37,6 +37,14 @@ export function subscribeEvents(onChange: () => Promise<void>) {
           stopped = true;
           setToken(null);
           window.location.href = "/login";
+        }
+        return;
+      }
+      if (response.status === 403) {
+        if (!stopped) {
+          stopped = true;
+          clearGateToken();
+          window.location.href = "/senha";
         }
         return;
       }

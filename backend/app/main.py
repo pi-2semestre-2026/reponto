@@ -30,7 +30,6 @@ app = FastAPI(
     title="Reponto API",
     version="1.0.0",
     lifespan=lifespan,
-    # Portaria da senha única: vale para todas as rotas, inclusive /docs e /admin.
     dependencies=[Depends(require_gate)],
 )
 

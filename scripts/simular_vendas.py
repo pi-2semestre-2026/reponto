@@ -33,7 +33,6 @@ from datetime import datetime, timedelta, timezone
 
 APP_TZ = timezone(timedelta(hours=-3))
 
-# Token da portaria (senha única), preenchido em main() via POST /gate.
 GATE_TOKEN = ""
 
 
@@ -183,7 +182,6 @@ def report(api, token, product_id, detailed):
 
 
 def get_gate_token(api, password):
-    """Troca a senha de acesso pelo token da portaria (vazio se ela está desligada)."""
     if not password:
         return ""
     try:

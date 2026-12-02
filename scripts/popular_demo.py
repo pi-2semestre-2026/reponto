@@ -34,7 +34,6 @@ from datetime import date, datetime, timedelta, timezone
 
 APP_TZ = timezone(timedelta(hours=-3))
 
-# Token da portaria (senha única de acesso), preenchido em main() via POST /gate.
 GATE_TOKEN = ""
 
 WEEKDAY_FACTOR = [0.85, 0.85, 0.95, 1.0, 1.15, 1.35, 0.9]
@@ -208,7 +207,6 @@ def request(api, method, path, token=None, body=None, retries=3):
 
 
 def get_gate_token(api, password):
-    """Troca a senha de acesso pelo token da portaria (vazio se a portaria está desligada)."""
     if not password:
         return ""
     try:

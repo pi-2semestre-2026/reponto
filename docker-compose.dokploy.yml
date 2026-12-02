@@ -1,19 +1,3 @@
-# Deploy de produção no Dokploy (https://dokploy.com).
-#
-# Diferenças em relação ao docker-compose.yml (desenvolvimento local):
-#   - nenhuma porta é publicada no host: o Traefik do Dokploy expõe os serviços
-#     pelos domínios configurados na aba Domains (por isso usamos `expose`);
-#   - segredos e URLs públicas vêm da aba Environment do Dokploy, que grava um
-#     .env ao lado deste arquivo e é lido pelo `docker compose` automaticamente.
-#
-# Variáveis obrigatórias no Environment (senão o deploy falha com mensagem clara):
-#   SECRET_KEY             JWT da API (openssl rand -hex 32)
-#   NEXT_PUBLIC_API_URL    URL pública do backend, ex.: https://api.reponto.tech
-#   FRONTEND_ORIGINS       CORS do backend, ex.: https://reponto.tech
-#   FRONTEND_REDIRECT      destino do atalho /reponto do caixa, ex.: https://reponto.tech/dashboard
-#   ACCESS_PASSWORD        senha única de acesso ao site
-#   GATE_SECRET            assina o token da senha (troque em produção)
-
 x-restart: &restart
   restart: unless-stopped
 
@@ -24,7 +8,6 @@ services:
     environment:
       TZ: America/Sao_Paulo
       POSTGRES_USER: mercado
-      # Use senha só com letras e números: ela entra na DATABASE_URL.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mercado}
       POSTGRES_DB: mercado
     volumes:
@@ -47,7 +30,6 @@ services:
       OBS_WINDOW_DAYS: ${OBS_WINDOW_DAYS:-90}
       EMA_HALF_LIFE_DAYS: ${EMA_HALF_LIFE_DAYS:-30}
       FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:?defina FRONTEND_ORIGINS na aba Environment do Dokploy}
-      # Portaria (senha única). O GATE_SECRET também é usado pelo frontend.
       ACCESS_PASSWORD: ${ACCESS_PASSWORD:-pi-pr1me1ro-s3m3str3}
       GATE_SECRET: ${GATE_SECRET:-reponto-gate-secret-dev-only-change-me}
     volumes:
@@ -69,11 +51,9 @@ services:
     build:
       context: ./frontend
       args:
-        # Entra no bundle no build: mudou a URL, é preciso redeploy.
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?defina NEXT_PUBLIC_API_URL na aba Environment do Dokploy}
     <<: *restart
     environment:
-      # O middleware do Next valida o cookie da portaria com estes valores.
       ACCESS_PASSWORD: ${ACCESS_PASSWORD:-pi-pr1me1ro-s3m3str3}
       GATE_SECRET: ${GATE_SECRET:-reponto-gate-secret-dev-only-change-me}
     expose:
@@ -82,7 +62,6 @@ services:
       - backend
 
   caixa:
-    # Caixa de mercado (PDV simulado). Fala com o backend pelo proxy /api/ do Nginx.
     build: ./caixa
     <<: *restart
     environment:

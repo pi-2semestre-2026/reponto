@@ -17,9 +17,7 @@ class Settings(BaseSettings):
     DEFAULT_MARKET_CUSTOMERS: int = 100
     FRONTEND_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
     SIMULATOR_ENABLED: bool = True
-    # Senha única de acesso ao site. Vazia desliga a portaria (só para desenvolvimento).
     ACCESS_PASSWORD: str = ""
-    # Assina os tokens da portaria. O frontend usa o mesmo valor para validar o cookie.
     GATE_SECRET: str = "reponto-dev-gate-secret"
     GATE_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
 

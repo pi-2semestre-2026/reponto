@@ -1,11 +1,3 @@
-"""Portaria: senha única de acesso ao site.
-
-Enquanto ACCESS_PASSWORD estiver preenchida, a API inteira (documentação e
-simulador incluídos) só responde a quem apresentar o token assinado emitido por
-POST /gate. O token é um JWT HS256 assinado com GATE_SECRET e enviado no
-cabeçalho X-Gate-Token; o frontend valida o mesmo token para liberar as páginas.
-"""
-
 import datetime as dt
 import hmac
 
@@ -16,8 +8,6 @@ from app.config import get_settings
 
 settings = get_settings()
 
-# Rotas abertas mesmo com a portaria ligada: o healthcheck do container e a
-# própria rota de desbloqueio (que não vaza nada além de "senha certa ou não").
 OPEN_PATHS = {"/health", "/gate"}
 GATE_CODE = "gate_required"
 
@@ -27,7 +17,6 @@ def gate_enabled() -> bool:
 
 
 def password_matches(password: str) -> bool:
-    """Compara em tempo constante (evita descobrir a senha medindo o tempo)."""
     return hmac.compare_digest(
         password.encode("utf-8", "surrogatepass"),
         settings.ACCESS_PASSWORD.encode("utf-8"),
@@ -61,7 +50,6 @@ async def require_gate(
     request: Request,
     x_gate_token: str | None = Header(default=None, alias="X-Gate-Token"),
 ) -> None:
-    """Dependency global: barra tudo que não estiver liberado pela portaria."""
     if not gate_enabled():
         return
     if request.url.path in OPEN_PATHS:
