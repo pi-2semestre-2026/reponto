@@ -109,6 +109,36 @@ tinha entrado continua com o token até ele expirar; para cortar na hora, troque
 `GATE_SECRET`). Para desligar a portaria (só em ambiente de teste): `ACCESS_PASSWORD=`
 nos dois serviços.
 
+## 5. Comando `apresentacao` (voltar a demo)
+
+`scripts/apresentacao.sh` devolve o banco ao estado criado pelo `popular_demo.py`:
+limpa o schema, repõe o retrato salvo em `/opt/reponto/apresentacao.sql` e reinicia o
+backend. Se o retrato não existir, reinicia o backend, roda o `popular_demo.py` e grava
+o retrato (mais lento, só na primeira vez).
+
+Atenção: ele apaga **todos** os dados (usuários e mercados criados no site também).
+
+Na VPS, crie o atalho (o arquivo fica fora do repositório, então sobrevive aos deploys):
+
+```bash
+sudo tee /usr/local/bin/apresentacao >/dev/null <<'EOF'
+#!/usr/bin/env bash
+exec bash /etc/dokploy/compose/<app>/code/scripts/apresentacao.sh "$@"
+EOF
+sudo chmod +x /usr/local/bin/apresentacao
+```
+
+Uso:
+
+```bash
+apresentacao              # volta ao estado do script (segundos)
+apresentacao --regravar   # roda o popular_demo.py de novo e refaz o retrato (minutos)
+apresentacao --seco       # mostra o que seria feito, sem executar
+```
+
+Sessões antigas caem: o usuário demo é recriado com outro id, então entre de novo com
+`demo@reponto.com.br` / `reponto123`.
+
 ## Observações
 
 - **Persistência**: os volumes `pgdata` (Postgres) e `ml_data` (modelo treinado) ficam
