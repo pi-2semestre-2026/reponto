@@ -24,6 +24,7 @@ Só depende da stdlib (sem requests/pandas).
 
 import argparse
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -32,12 +33,17 @@ from datetime import datetime, timedelta, timezone
 
 APP_TZ = timezone(timedelta(hours=-3))
 
+# Token da portaria (senha única), preenchido em main() via POST /gate.
+GATE_TOKEN = ""
+
 
 def parse_args():
     p = argparse.ArgumentParser(description="Simulador de vendas do Reponto")
     p.add_argument("--api", default="http://localhost:8001", help="URL da API")
     p.add_argument("--email", default="simulador@demo.com.br")
     p.add_argument("--password", default="simulador123")
+    p.add_argument("--gate", default=os.environ.get("ACCESS_PASSWORD", ""),
+                   help="senha de acesso ao site (default: variável ACCESS_PASSWORD)")
     p.add_argument("--market-name", default="Mercado do Simulador")
     p.add_argument("--product-name", default="Água Mineral 500ml")
     p.add_argument("--price", type=float, default=2.49)
@@ -53,7 +59,11 @@ def request(api, method, path, token=None, body=None):
     req = urllib.request.Request(
         api + path,
         data=json.dumps(body).encode() if body is not None else None,
-        headers={"Content-Type": "application/json", **({"Authorization": f"Bearer {token}"} if token else {})},
+        headers={
+            "Content-Type": "application/json",
+            **({"Authorization": f"Bearer {token}"} if token else {}),
+            **({"X-Gate-Token": GATE_TOKEN} if GATE_TOKEN else {}),
+        },
         method=method,
     )
     try:
@@ -172,9 +182,23 @@ def report(api, token, product_id, detailed):
         print(f"  participação: {lp['data_share_pct']}% seus dados / {lp['dataset_share_pct']}% dataset")
 
 
+def get_gate_token(api, password):
+    """Troca a senha de acesso pelo token da portaria (vazio se ela está desligada)."""
+    if not password:
+        return ""
+    try:
+        return request(api, "POST", "/gate", body={"password": password})["gate_token"]
+    except SystemExit as e:
+        if "ERRO 409" in str(e):
+            return ""
+        raise
+
+
 def main():
+    global GATE_TOKEN
     args = parse_args()
     api = args.api.rstrip("/")
+    GATE_TOKEN = get_gate_token(api, args.gate)
 
     try:
         token = auth(api, args.email, args.password)
