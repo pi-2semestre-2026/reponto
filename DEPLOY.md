@@ -38,6 +38,7 @@ certificado ser emitido, senão o desafio HTTP do Let's Encrypt pode falhar.
 ```env
 SECRET_KEY=<openssl rand -hex 32>
 NEXT_PUBLIC_API_URL=https://api.reponto.tech
+NEXT_PUBLIC_CAIXA_URL=https://caixa.reponto.tech
 FRONTEND_ORIGINS=https://reponto.tech
 FRONTEND_REDIRECT=https://reponto.tech/dashboard
 ACCESS_PASSWORD=pi-pr1me1ro-s3m3str3

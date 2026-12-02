@@ -94,6 +94,10 @@ export function Header({ active }: { active?: string }) {
 
         <div className="ml-auto flex items-center gap-1.5">
           <Button variant="outline" size="sm" title={t("nav.checkout")} aria-label={t("nav.checkout")} onClick={() => {
+            if (process.env.NEXT_PUBLIC_CAIXA_URL) {
+              window.location.assign(process.env.NEXT_PUBLIC_CAIXA_URL);
+              return;
+            }
             const url = new URL("/", window.location.href);
             url.port = "3301";
             window.location.assign(url.href);

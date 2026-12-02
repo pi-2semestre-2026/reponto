@@ -53,6 +53,7 @@ services:
       context: ./frontend
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?defina NEXT_PUBLIC_API_URL na aba Environment do Dokploy}
+        NEXT_PUBLIC_CAIXA_URL: ${NEXT_PUBLIC_CAIXA_URL:-}
     <<: *restart
     environment:
       ACCESS_PASSWORD: ${ACCESS_PASSWORD:-pi-pr1me1ro-s3m3str3}
