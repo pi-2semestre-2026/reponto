@@ -22,7 +22,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { chartTooltipProps } from "@/lib/chart-tooltip";
-import { fmtMoney, fmtNum } from "@/lib/format";
+import { fmtNum } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { labApi, type LabSnapshot, type LabWhatIf } from "@/lib/simulator-api";
 
@@ -336,15 +336,15 @@ function LiveLab({ t }: { t: (k: string) => string }) {
       <p className="text-[11px] text-muted-foreground">{t("story.sim.servedInfo")}</p>
       <div className="grid gap-1 text-xs sm:grid-cols-2">
         {[
-          { label: t("story.sim.sheet"), fill: fillSheet, out: outSheet, waste: snap?.stores.noai.waste_r, tone: "text-muted-foreground" },
-          { label: "Reponto", fill: fillAi, out: outAi, waste: snap?.stores.ai.waste_r, tone: "text-ponto-ink" },
+          { label: t("story.sim.sheet"), fill: fillSheet, out: outSheet, tone: "text-muted-foreground" },
+          { label: "Reponto", fill: fillAi, out: outAi, tone: "text-ponto-ink" },
         ].map((c) => (
           <div key={c.label} className="flex items-baseline gap-2 rounded-lg border bg-card px-3 py-1">
             <span className={`w-16 shrink-0 text-[11px] ${c.tone}`}>{c.label}</span>
             <span className="font-mono text-base">{snap ? pct(c.fill) : "—"}</span>
             <span className="text-[11px] text-muted-foreground">
               {snap
-                ? `${fmtNum(c.out)} ${t("story.sim.days")} · ${t("story.sim.waste")} ${fmtMoney(c.waste ?? 0)}`
+                ? `${fmtNum(c.out)} ${t("story.sim.days")}`
                 : t("story.sim.pick")}
             </span>
           </div>
