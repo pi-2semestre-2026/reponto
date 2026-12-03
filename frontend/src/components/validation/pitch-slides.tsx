@@ -15,6 +15,7 @@ import {
   YAxis,
 } from "recharts";
 import { Header } from "@/components/header";
+import { LogoMark } from "@/components/logo";
 import { PontoDot } from "@/components/ponto-dot";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -510,7 +511,7 @@ export function PitchSlideshow() {
 
   const slides: ReactNode[] = [
     <div key="cover" className="mx-auto flex min-h-[calc(100vh-9rem)] max-w-5xl flex-col justify-center px-6 py-10">
-      <PontoDot className="h-14 w-14" />
+      <LogoMark className="h-14 w-14 text-primary" />
       <p className="mt-8 text-xs font-bold uppercase tracking-[0.4em] text-ponto-ink">{t("pitch.kicker")}</p>
       <h1 className="mt-6 bg-gradient-to-br from-primary via-primary-deep to-ponto-ink bg-clip-text font-display text-6xl font-bold leading-tight text-transparent sm:text-8xl">
         {t("pitch.cover.title")}
