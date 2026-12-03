@@ -28,7 +28,7 @@ import { labApi, type LabSnapshot } from "@/lib/simulator-api";
 import type { Evaluation } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const TOTAL = 17;
+const TOTAL = 16;
 const pct = (v: number | undefined | null, digits = 1) =>
   v === undefined || v === null ? "—" : `${v.toLocaleString("pt-BR", { maximumFractionDigits: digits })}%`;
 
@@ -635,15 +635,6 @@ export function PitchSlideshow() {
         </div>
       </div>
       <p className="mt-10 max-w-3xl text-sm text-muted-foreground">{t("story.baseline.same")}</p>
-    </Slide>,
-
-    <Slide key="data" title={t("story.data.title")}>
-      <p className="max-w-3xl text-xl text-muted-foreground">{t("story.data.text")}</p>
-      <div className="mt-10 flex flex-wrap gap-16">
-        <Big value="4.000" label={t("model.m.series")} />
-        <Big value="135.383" label={t("model.tier.predictions")} color="ponto" />
-      </div>
-      <p className="mt-10 max-w-3xl text-sm text-muted-foreground">{t("story.data.note")}</p>
     </Slide>,
 
     <Slide key="result" title={t("story.result.title")}>
