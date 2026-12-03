@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Expand, Info, Minimize2, Play, RotateCcw, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowLeft, ArrowRight, Expand, Minimize2, Play, RotateCcw, TrendingDown, TrendingUp } from "lucide-react";
 import {
   Bar,
   CartesianGrid,
@@ -17,16 +17,15 @@ import {
 import { Header } from "@/components/header";
 import { PontoDot } from "@/components/ponto-dot";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { chartTooltipProps } from "@/lib/chart-tooltip";
 import { fmtMoney, fmtNum } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { labApi, type LabSnapshot, type LabWhatIf } from "@/lib/simulator-api";
-import { cn } from "@/lib/utils";
 
-const TOTAL = 14;
+const TOTAL = 13;
 const pct = (v: number | undefined | null, digits = 1) =>
   v === undefined || v === null ? "—" : `${v.toLocaleString("pt-BR", { maximumFractionDigits: digits })}%`;
 
@@ -38,42 +37,6 @@ const PRODUCTS = {
 type ProductKey = keyof typeof PRODUCTS;
 
 const WEEK = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
-
-function FormulaCard({ label, expr, hint, wide, onOpen }: { label: string; expr: string; hint: string; wide?: boolean; onOpen: () => void }) {
-  return (
-    <button
-      onClick={onOpen}
-      className={cn(
-        "group relative rounded-2xl border bg-card px-4 py-3 text-left transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        wide && "md:col-span-2"
-      )}
-    >
-      <Info className="absolute right-3 top-3 h-4 w-4 text-muted-foreground/50 transition group-hover:text-primary" />
-      <p className="pr-7 text-sm font-semibold transition group-hover:text-primary">{label}</p>
-      <pre className="mt-1 overflow-hidden font-mono text-[11px] leading-snug text-muted-foreground">{expr.split("\n")[0]}</pre>
-      <span className="mt-1 block text-[10px] uppercase tracking-wide text-muted-foreground/60 group-hover:text-primary/70">{hint}</span>
-    </button>
-  );
-}
-
-const FORMULAS = [
-  {
-    key: "taxa",
-    wide: true,
-    expr: "venda por dia = peso da loja × venda da loja + (1 − peso da loja) × venda típica",
-    terms: [["venda da loja", "obs"], ["venda típica", "baseline"], ["peso da loja", "alpha"]],
-  },
-  {
-    key: "dia",
-    expr: "venda do dia = venda por dia × ritmo do dia × efeito da data",
-    terms: [["ritmo do dia", "indice"], ["efeito da data", "efeito"]],
-  },
-  {
-    key: "compra",
-    expr: "compra = venda do ciclo + margem",
-    terms: [["venda do ciclo", "demanda"], ["margem", "margem"]],
-  },
-] as const;
 
 function Slide({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -532,8 +495,6 @@ export function PitchSlideshow() {
   const { t } = useI18n();
   const [slide, setSlide] = useState(0);
   const [full, setFull] = useState(false);
-  const [formula, setFormula] = useState<string | null>(null);
-  const selectedFormula = FORMULAS.find((f) => f.key === formula);
   const stage = useRef<HTMLDivElement>(null);
 
   const next = useCallback(() => setSlide((s) => Math.min(TOTAL - 1, s + 1)), []);
@@ -680,51 +641,6 @@ export function PitchSlideshow() {
       <p className="max-w-3xl text-lg text-muted-foreground">{t("story.sim.live")}</p>
       <p className="max-w-3xl text-xs text-muted-foreground">{t("story.sim.note")}</p>
       <div className="mt-6"><LiveLab t={t} /></div>
-    </Slide>,
-
-    <Slide key="formulas" title={t("story.formulas.title")}>
-      <p className="max-w-4xl text-base text-muted-foreground">{t("story.formulas.text")}</p>
-      <div className="mt-5 grid gap-2 md:grid-cols-2">
-        {FORMULAS.map((f) => (
-          <FormulaCard
-            key={f.key}
-            label={t(`story.formulas.${f.key}`)}
-            expr={f.expr}
-            hint={t("story.formulas.open")}
-            wide={"wide" in f && f.wide}
-            onOpen={() => setFormula(f.key)}
-          />
-        ))}
-      </div>
-      <Dialog open={!!selectedFormula} onOpenChange={(open) => !open && setFormula(null)}>
-        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
-          <DialogTitle>{selectedFormula && t(`story.formulas.${selectedFormula.key}`)}</DialogTitle>
-          {selectedFormula && (
-            <>
-              <DialogDescription>{t(`story.formulas.d.${selectedFormula.key}`)}</DialogDescription>
-              <pre className="overflow-x-auto rounded-xl bg-muted/50 p-3 font-mono text-xs leading-relaxed text-ponto-ink">{selectedFormula.expr}</pre>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t("story.formulas.col.var")}</TableHead>
-                    <TableHead>{t("story.formulas.col.what")}</TableHead>
-                    <TableHead>{t("story.formulas.col.source")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {selectedFormula.terms.map(([symbol, term]) => (
-                    <TableRow key={term}>
-                      <TableCell className="whitespace-nowrap font-mono text-xs text-ponto-ink">{symbol}</TableCell>
-                      <TableCell className="text-sm text-muted-foreground">{t(`story.formulas.g.${term}`)}</TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{t(`story.formulas.src.${term}`)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
     </Slide>,
 
     <Slide key="science" title={t("story.science.title")}>
