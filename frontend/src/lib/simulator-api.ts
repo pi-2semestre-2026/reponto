@@ -236,6 +236,39 @@ export interface LabSnapshot {
   available_shifts: { kind: string; label: string }[];
 }
 
+export interface LabWhatIf {
+  product: string;
+  name: string;
+  category: string;
+  cycle_days: number;
+  perishable: boolean;
+  customers_per_day: number;
+  observed_per_day: number;
+  n_sales: number;
+  today: string;
+  weekday: number;
+  prior_rate: number;
+  prior_source: string;
+  observed_rate: number;
+  observed_source: string;
+  alpha: number;
+  final_rate: number;
+  seasonal_factor: number | null;
+  forecast_source: "modelo" | "regra";
+  model_weeks: number | null;
+  confidence: string;
+  safety_method: string;
+  safety_stock: number;
+  service_level: number;
+  weekday_index: number[];
+  weekday_sales: number[];
+  min: number;
+  buy: number;
+  max: number;
+  model_ready: boolean;
+  weekly_ready: boolean;
+}
+
 export const labApi = {
   create: (days = 91, seed?: number | null) =>
     request<{ sid: string; snapshot: LabSnapshot }>("/lab", { method: "POST", body: JSON.stringify({ seed: seed ?? null, days }) }),
@@ -244,4 +277,6 @@ export const labApi = {
   shift: (sid: string, kind: string) =>
     request<{ snapshot: LabSnapshot }>(`/lab/${sid}/shift`, { method: "POST", body: JSON.stringify({ kind }) }),
   remove: (sid: string) => request<{ ok: boolean }>(`/lab/${sid}`, { method: "DELETE" }),
+  whatIf: (payload: { product: string; customers_per_day: number; observed_per_day: number; n_sales: number }) =>
+    request<LabWhatIf>("/lab/what-if", { method: "POST", body: JSON.stringify(payload) }),
 };

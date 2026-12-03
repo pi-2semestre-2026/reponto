@@ -5,6 +5,7 @@ rest of the app, but never touches user data: sessions live in memory.
 """
 
 import asyncio
+import datetime as dt
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -12,10 +13,14 @@ from pydantic import BaseModel, Field
 from app.database import SessionLocal
 from app.routers.dep import get_current_user
 from app.services.categorizer import get_categories, keyword_categorize, llm_categorize
+from app.services.clock import today_local
+from app.services.ml import rate_model
 from app.services.seed_data import DEFAULT_CATEGORY_NAME
+from app.services import weekly_model as wm
 from simulator import store
+from simulator.brain import SimRecommender
 from simulator.engine import SimulationEngine
-from simulator.lab import LabEngine
+from simulator.lab import LAB_PRODUCTS, LAB_VR_DAY, LabEngine, normalized
 from simulator.llm import coach_report
 from simulator.metrics import full_report
 from simulator.scenarios import CUSTOM_MAX_PRODUCTS, SCENARIOS
@@ -149,11 +154,90 @@ class LabShiftIn(BaseModel):
     kind: str
 
 
+class WhatIfIn(BaseModel):
+    product: str
+    customers_per_day: int = Field(default=150, ge=10, le=5000)
+    observed_per_day: float = Field(default=0, ge=0, le=100_000)
+    n_sales: int = Field(default=0, ge=0, le=180)
+
+
+LAB_WHATIF = {p["key"]: p for p in LAB_PRODUCTS}
+
+
 def _lab_or_404(sid: str) -> LabEngine:
     engine = store.get(sid)
     if not isinstance(engine, LabEngine):
         raise HTTPException(status_code=404, detail="Demonstração não encontrada (expirada?)")
     return engine
+
+
+@router.post("/lab/what-if")
+async def lab_what_if(payload: WhatIfIn, user=Depends(get_current_user)):
+    product = LAB_WHATIF.get(payload.product)
+    if product is None:
+        raise HTTPException(status_code=422, detail="produto desconhecido")
+
+    today = today_local()
+    cycle = int(product["cycle_days"])
+    observed = float(payload.observed_per_day)
+    n = int(payload.n_sales)
+
+    recommender = SimRecommender(payload.customers_per_day, cycle, vr_day=LAB_VR_DAY)
+    history: dict[dt.date, tuple[float, int]] = {}
+    pattern = normalized(product["pattern"])
+    if n > 0 and observed > 0:
+        raw = {
+            today - dt.timedelta(days=i + 1): (observed * pattern[(today - dt.timedelta(days=i + 1)).weekday()], 1)
+            for i in range(n)
+        }
+        raw_rate, _, _ = recommender.observed_rate(raw, today, 0.0)
+        scale = observed / raw_rate if raw_rate > 0 else 1.0
+        history = {day: (qty * scale, n_tx) for day, (qty, n_tx) in raw.items()}
+
+    stock = observed * cycle if n == 0 else 0.0
+
+    rec = recommender.recommend(
+        product,
+        history,
+        today,
+        stock,
+        store_history=None,
+        sold_out=set(),
+    )
+    weekday_sales = [rec["final_rate"] * index for index in rec["weekday_index"]]
+
+    return {
+        "product": product["key"],
+        "name": product["name"],
+        "category": product["category"],
+        "cycle_days": cycle,
+        "perishable": bool(product["perishable"]),
+        "customers_per_day": payload.customers_per_day,
+        "observed_per_day": round(observed, 2),
+        "n_sales": rec["n_sales"],
+        "today": today.isoformat(),
+        "weekday": today.weekday(),
+        "prior_rate": round(rec["prior_rate"], 3),
+        "prior_source": rec["prior_source"],
+        "observed_rate": round(rec["observed_rate"], 3),
+        "observed_source": "vendas" if rec["n_sales"] > 0 else "estoque/ciclo",
+        "alpha": round(rec["alpha"], 3),
+        "final_rate": round(rec["final_rate"], 3),
+        "seasonal_factor": rec["seasonal_factor"],
+        "forecast_source": rec["forecast_source"],
+        "model_weeks": rec["model_weeks"],
+        "confidence": rec["confidence"],
+        "safety_method": rec["safety_method"],
+        "safety_stock": round(rec["safety_stock"], 2),
+        "service_level": rec["service_level"],
+        "weekday_index": [round(v, 3) for v in rec["weekday_index"]],
+        "weekday_sales": [round(v, 2) for v in weekday_sales],
+        "min": round(rec["min_stock"], 1),
+        "buy": round(rec["recommended_quantity"], 1),
+        "max": round(rec["max_stock"], 1),
+        "model_ready": rate_model.ready,
+        "weekly_ready": wm.weekly_model.ready,
+    }
 
 
 @router.post("/lab")

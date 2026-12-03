@@ -23,7 +23,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { chartTooltipProps } from "@/lib/chart-tooltip";
 import { fmtMoney, fmtNum } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
-import { labApi, type LabSnapshot } from "@/lib/simulator-api";
+import { labApi, type LabSnapshot, type LabWhatIf } from "@/lib/simulator-api";
 import { cn } from "@/lib/utils";
 
 const TOTAL = 14;
@@ -31,30 +31,13 @@ const pct = (v: number | undefined | null, digits = 1) =>
   v === undefined || v === null ? "—" : `${v.toLocaleString("pt-BR", { maximumFractionDigits: digits })}%`;
 
 const PRODUCTS = {
-  cerveja: { base: 42, pattern: [0.8, 0.5, 0.7, 0.9, 1.35, 1.95, 1.6], cycle: 2, perishable: false },
-  pao: { base: 260, pattern: [1, 0.95, 0.95, 0.95, 1, 1.05, 1.2], cycle: 1, perishable: true },
-  leite: { base: 28, pattern: [1, 1, 1, 1, 1, 1.05, 0.95], cycle: 7, perishable: false },
+  cerveja: { pattern: [0.8, 0.5, 0.7, 0.9, 1.35, 1.95, 1.6] },
+  pao: { pattern: [1, 0.95, 0.95, 0.95, 1, 1.05, 1.2] },
+  leite: { pattern: [1, 1, 1, 1, 1, 1.05, 0.95] },
 } as const;
 type ProductKey = keyof typeof PRODUCTS;
 
 const WEEK = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
-
-function calculate(key: ProductKey, customers: number, observed: number, n: number) {
-  const p = PRODUCTS[key];
-  const prior = p.base * (customers / 150);
-  const alpha = Math.max(0.3, n / (n + 10));
-  const rate = alpha * observed + (1 - alpha) * prior;
-  const projection = p.pattern.map((i) => rate * i);
-  const demand = projection.slice(0, p.cycle).reduce((a, b) => a + b, 0);
-  const margin = demand * 0.3;
-  const reorder = projection.slice(0, Math.max(1, Math.round(p.cycle * 0.4))).reduce((a, b) => a + b, 0);
-  return {
-    rate, alpha, projection,
-    min: reorder + margin,
-    buy: (p.perishable ? 1 : 1.2) * demand + margin,
-    max: 2 * demand + margin,
-  };
-}
 
 function FormulaCard({ label, expr, hint, wide, onOpen }: { label: string; expr: string; hint: string; wide?: boolean; onOpen: () => void }) {
   return (
@@ -438,8 +421,51 @@ function Live({ t }: { t: (k: string) => string }) {
   const [customers, setCustomers] = useState(150);
   const [observed, setObserved] = useState(40);
   const [n, setN] = useState(12);
-  const r = calculate(key, customers, observed, n);
-  const top = Math.max(...r.projection, 1);
+  const [result, setResult] = useState<LabWhatIf | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const requestId = useRef(0);
+
+  useEffect(() => {
+    const id = ++requestId.current;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const data = await labApi.whatIf({
+          product: key,
+          customers_per_day: customers,
+          observed_per_day: observed,
+          n_sales: n,
+        });
+        if (cancelled || id !== requestId.current) return;
+        setResult(data);
+        setError(null);
+      } catch (e) {
+        if (cancelled || id !== requestId.current) return;
+        setResult(null);
+        setError(e instanceof Error ? e.message : t("story.live.error"));
+      } finally {
+        if (!cancelled && id === requestId.current) setLoading(false);
+      }
+    }, 120);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [key, customers, observed, n, t]);
+
+  const bars = result?.weekday_sales ?? Array(7).fill(0);
+  const top = Math.max(...bars, 1);
+  const source = result
+    ? result.forecast_source === "modelo"
+      ? t("story.live.weekly")
+      : result.model_ready
+        ? t("story.live.rule")
+        : t("story.live.noModel")
+    : loading
+      ? t("story.live.loading")
+      : "—";
 
   return (
     <div className="grid gap-8 lg:grid-cols-2">
@@ -452,7 +478,7 @@ function Live({ t }: { t: (k: string) => string }) {
         {[
           [t("pitch.live.customers"), customers, 50, 400, 10, setCustomers, ""],
           [t("pitch.live.sales"), observed, 0, 300, 1, setObserved, "/dia"],
-          [t("pitch.live.n"), n, 0, 40, 1, setN, ""],
+          [t("pitch.live.n"), n, 0, 90, 1, setN, ""],
         ].map(([label, value, min, max, step, fn, suffix]) => (
           <label key={label as string} className="block text-sm font-semibold">
             <span className="flex justify-between"><span>{label as string}</span><span className="font-mono text-primary">{(value as number)}{(suffix as string)}</span></span>
@@ -461,28 +487,42 @@ function Live({ t }: { t: (k: string) => string }) {
           </label>
         ))}
         <p className="text-xs text-muted-foreground">{t("pitch2.live.tip")}</p>
+        <p className="text-xs text-muted-foreground">{t("story.live.hint")}</p>
       </div>
 
-      <div className="rounded-2xl border bg-card p-6">
-        <div className="grid grid-cols-3 gap-4 text-center">
-          <div><p className="font-display text-4xl font-bold text-primary">{fmtNum(Math.round(r.min))}</p><p className="text-[11px] uppercase text-muted-foreground">{t("pitch.live.min")}</p></div>
-          <div><p className="font-display text-5xl font-bold text-ponto-ink">{fmtNum(Math.round(r.buy))}</p><p className="text-[11px] uppercase text-muted-foreground">{t("pitch.live.buy")}</p></div>
-          <div><p className="font-display text-4xl font-bold text-primary">{fmtNum(Math.round(r.max))}</p><p className="text-[11px] uppercase text-muted-foreground">{t("pitch.live.max")}</p></div>
+      <div className="rounded-2xl border bg-card p-6" aria-busy={loading}>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{t("story.live.motor")}</p>
+          <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">{source}</span>
         </div>
-        <p className="mt-6 text-center text-sm text-muted-foreground">{t("pitch2.live.alpha")} <strong>{pct(r.alpha * 100, 0)}</strong></p>
+        <div className="mt-5 grid grid-cols-3 gap-4 text-center">
+          <div><p className="font-display text-4xl font-bold text-primary">{result ? fmtNum(Math.round(result.min)) : "—"}</p><p className="text-[11px] uppercase text-muted-foreground">{t("pitch.live.min")}</p></div>
+          <div><p className="font-display text-5xl font-bold text-ponto-ink">{result ? fmtNum(Math.round(result.buy)) : "—"}</p><p className="text-[11px] uppercase text-muted-foreground">{t("pitch.live.buy")}</p></div>
+          <div><p className="font-display text-4xl font-bold text-primary">{result ? fmtNum(Math.round(result.max)) : "—"}</p><p className="text-[11px] uppercase text-muted-foreground">{t("pitch.live.max")}</p></div>
+        </div>
+        <p className="mt-5 text-center text-sm text-muted-foreground">{t("pitch2.live.alpha")} <strong>{result ? pct(result.alpha * 100, 0) : "—"}</strong></p>
+        <p className="mt-1 text-center text-[11px] text-muted-foreground">
+          {result
+            ? `${t("story.live.prior")} ${fmtNum(result.prior_rate)}/dia · ${t("story.live.observed")} ${fmtNum(result.observed_rate)}/dia${result.observed_source === "estoque/ciclo" ? ` (${t("story.live.fromStock")})` : ""} · ${t("story.live.final")} ${fmtNum(result.final_rate)}/dia`
+            : loading
+              ? t("story.live.loading")
+              : "—"}
+        </p>
         <div className="mt-6 flex h-24 items-end gap-1.5">
-          {r.projection.map((v, i) => (
+          {bars.map((v, i) => (
             <div key={i} className="flex flex-1 flex-col items-center gap-1">
               <div className="w-full rounded-t bg-primary" style={{ height: `${Math.max(3, Math.round((v / top) * 80))}px` }} />
               <span className="text-[10px] text-muted-foreground">{WEEK[i]}</span>
             </div>
           ))}
         </div>
-        <ul className="mt-6 space-y-2 text-xs text-muted-foreground">
+        <p className="mt-1 text-center text-[10px] text-muted-foreground">{t("story.live.week")}</p>
+        <ul className="mt-5 space-y-2 text-xs text-muted-foreground">
           <li><strong className="text-foreground">{t("pitch.live.min")}:</strong> {t("story.live.min.b")}</li>
           <li><strong className="text-foreground">{t("pitch.live.buy")}:</strong> {t("story.live.buy.b")}</li>
           <li><strong className="text-foreground">{t("pitch.live.max")}:</strong> {t("story.live.max.b")}</li>
         </ul>
+        {error && <p className="mt-3 text-center text-xs text-destructive">{error}</p>}
       </div>
     </div>
   );
