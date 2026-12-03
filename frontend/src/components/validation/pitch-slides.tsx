@@ -20,15 +20,13 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api } from "@/lib/api";
 import { chartTooltipProps } from "@/lib/chart-tooltip";
 import { fmtMoney, fmtNum } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { labApi, type LabSnapshot } from "@/lib/simulator-api";
-import type { Evaluation } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const TOTAL = 16;
+const TOTAL = 14;
 const pct = (v: number | undefined | null, digits = 1) =>
   v === undefined || v === null ? "—" : `${v.toLocaleString("pt-BR", { maximumFractionDigits: digits })}%`;
 
@@ -99,36 +97,6 @@ function Slide({ title, children }: { title: string; children: ReactNode }) {
     <div className="mx-auto flex min-h-[calc(100vh-9rem)] max-w-6xl flex-col justify-center px-6 py-10">
       <h2 className="max-w-5xl font-display text-4xl font-bold leading-tight tracking-tight sm:text-6xl">{title}</h2>
       <div className="mt-10">{children}</div>
-    </div>
-  );
-}
-
-function Big({ value, label, color }: { value: string; label: string; color?: "primary" | "ponto" }) {
-  return (
-    <div>
-      <p className={`font-display text-6xl font-bold leading-none sm:text-8xl ${color === "ponto" ? "text-ponto-ink" : "text-primary"}`}>{value}</p>
-      <p className="mt-3 max-w-xs text-sm text-muted-foreground">{label}</p>
-    </div>
-  );
-}
-
-function Compare({ ours, sheet, t }: { ours?: number; sheet?: number; t: (k: string) => string }) {
-  const max = Math.max(ours ?? 1, sheet ?? 1);
-  return (
-    <div className="max-w-2xl space-y-5">
-      {[
-        { label: t("story.baseline.label"), value: sheet, color: "bg-muted-foreground/50" },
-        { label: t("pitch2.model.label"), value: ours, color: "bg-primary" },
-      ].map((row) => (
-        <div key={row.label}>
-          <div className="mb-1 flex justify-between text-sm font-semibold">
-            <span>{row.label}</span><span className="font-mono text-2xl">{pct(row.value)}</span>
-          </div>
-          <div className="h-6 overflow-hidden rounded-full bg-muted">
-            <div className={`h-6 rounded-full ${row.color}`} style={{ width: `${((row.value ?? 0) / max) * 100}%` }} />
-          </div>
-        </div>
-      ))}
     </div>
   );
 }
@@ -523,28 +491,10 @@ function Live({ t }: { t: (k: string) => string }) {
 export function PitchSlideshow() {
   const { t } = useI18n();
   const [slide, setSlide] = useState(0);
-  const [data, setData] = useState<Evaluation | null>(null);
   const [full, setFull] = useState(false);
   const [formula, setFormula] = useState<string | null>(null);
   const selectedFormula = FORMULAS.find((f) => f.key === formula);
   const stage = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    let alive = true;
-    const poll = async () => {
-      try {
-        const d = await api.evaluation();
-        if (!alive) return;
-        setData(d);
-        if (d.status === "running" || d.status === "idle") timer = setTimeout(poll, 5000);
-      } catch {
-        if (alive) timer = setTimeout(poll, 8000);
-      }
-    };
-    poll();
-    return () => { alive = false; clearTimeout(timer); };
-  }, []);
 
   const next = useCallback(() => setSlide((s) => Math.min(TOTAL - 1, s + 1)), []);
   const prev = useCallback(() => setSlide((s) => Math.max(0, s - 1)), []);
@@ -556,12 +506,6 @@ export function PitchSlideshow() {
     document.addEventListener("fullscreenchange", fs);
     return () => { window.removeEventListener("keydown", key); document.removeEventListener("fullscreenchange", fs); };
   }, [next, prev]);
-
-  const lg = data?.models?.find((m) => m.key === "lgbm");
-  const ma = data?.models?.find((m) => m.key === "ma4");
-  const wapeLg = lg?.wape ?? 20.3;
-  const wapeMa = ma?.wape ?? 23.3;
-  const improvement = data?.improvement_vs_ma4_pct ?? ((wapeMa - wapeLg) / wapeMa) * 100;
 
   const slides: ReactNode[] = [
     <div key="cover" className="mx-auto flex min-h-[calc(100vh-9rem)] max-w-5xl flex-col justify-center px-6 py-10">
@@ -635,24 +579,6 @@ export function PitchSlideshow() {
         </div>
       </div>
       <p className="mt-10 max-w-3xl text-sm text-muted-foreground">{t("story.baseline.same")}</p>
-    </Slide>,
-
-    <Slide key="result" title={t("story.result.title")}>
-      <Compare ours={wapeLg} sheet={wapeMa} t={t} />
-      <div className="mt-8 flex flex-wrap items-end gap-16">
-        <Big value="3 p.p." label={t("story.result.abs")} color="ponto" />
-        <div>
-          <p className="font-display text-4xl font-bold text-primary">−{pct(improvement, 0)}</p>
-          <p className="mt-2 max-w-[16rem] text-xs text-muted-foreground">{t("story.result.rel")}</p>
-        </div>
-      </div>
-      <p className="mt-6 max-w-2xl text-sm text-muted-foreground">{t("story.result.pp")}</p>
-      <Details t={t}>
-        <MiniTable
-          head={[t("model.table.model"), "MAE", "MAPE", "WAPE", t("model.table.bias")]}
-          rows={[...(data?.models ?? [])].sort((a, b) => a.wape - b.wape).map((m) => [m.name, fmtNum(m.mae), pct(m.mape, 2), pct(m.wape, 2), pct(m.bias, 2)])}
-        />
-      </Details>
     </Slide>,
 
     <Slide key="metrics" title={t("story.metrics.title")}>
@@ -772,15 +698,6 @@ export function PitchSlideshow() {
           </div>
         ))}
       </div>
-    </Slide>,
-
-    <Slide key="limits" title={t("story.limits.title")}>
-      <p className="max-w-3xl text-2xl">{t("story.limits.text")}</p>
-      <ul className="mt-8 max-w-3xl list-disc space-y-3 pl-5 text-lg text-muted-foreground">
-        <li>{t("story.limits.1")}</li>
-        <li>{t("story.limits.2")}</li>
-        <li>{t("story.limits.3")}</li>
-      </ul>
     </Slide>,
 
     <Slide key="end" title={t("story.end.title")}>
