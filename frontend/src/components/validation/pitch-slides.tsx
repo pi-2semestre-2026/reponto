@@ -640,7 +640,6 @@ export function PitchSlideshow() {
 
     <Slide key="sim" title={t("story.sim.title")}>
       <p className="max-w-3xl text-lg text-muted-foreground">{t("story.sim.live")}</p>
-      <p className="max-w-3xl text-xs text-muted-foreground">{t("story.sim.note")}</p>
       <div className="mt-6"><LiveLab t={t} /></div>
     </Slide>,
 
